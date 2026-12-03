@@ -192,7 +192,11 @@ def compute_case(c: dict, ctx: dict) -> dict:
     if k:
         c["kompensasiJenis"] = k["jenis"]
         c["kompensasiLabel"] = k["label"]
-        c["kompensasiOutsideStandard"] = (not k.get("standard")) or (k["level"] not in ("Semua", lvl))
+        if lvl is None and k.get("standard") and k["jenis"] == "Apologize":
+            # sub jenis tanpa level: permintaan maaf saja tidak dianggap di luar standard
+            c["kompensasiOutsideStandard"] = False
+        else:
+            c["kompensasiOutsideStandard"] = (not k.get("standard")) or (k["level"] not in ("Semua", lvl))
     elif c.get("kompensasiJenis"):
         c["kompensasiLabel"] = c.get("kompensasiLabel") or c["kompensasiJenis"]
         c["kompensasiOutsideStandard"] = c["kompensasiJenis"] in ("Refund", "Tidak Ada") or \

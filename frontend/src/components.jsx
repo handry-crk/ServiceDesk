@@ -229,3 +229,14 @@ export function OrderTimeInput({ masuk, value, onChange }) {
     </div>
   )
 }
+
+// Pilihan kompensasi sesuai level. Sub jenis tanpa level: semua pilihan digabung (label kembar disatukan),
+// hanya Apologize yang tidak ditandai di luar standard.
+export function kompOptions(masters, level) {
+  const all = (masters?.kompensasi || []).filter((k) => !level || k.level === level || k.level === 'Semua')
+  const seen = new Set()
+  return all.filter((k) => { if (level) return true; if (seen.has(k.label)) return false; seen.add(k.label); return true })
+    .map((k) => ({ ...k, outside: !k.standard || (!level && k.jenis !== 'Apologize') }))
+    .sort((a, b) => (a.outside ? 1 : 0) - (b.outside ? 1 : 0))
+}
+export const KOMP_NO_LEVEL = 'Sub jenis ini belum punya level di standard (CRM.STD.001), jadi belum ada kompensasi bakunya. Pilih yang benar-benar diberikan ke customer; selain Apologize akan tercatat "di luar standard" untuk direview di meeting.'

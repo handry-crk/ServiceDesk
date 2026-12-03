@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, useApp, useAsync, toLocalInput, fromLocalInput, fmtDT, fmtMin, workMinutes, WRITERS } from '../lib.jsx'
 import { Btn, Card, Chip, Field, inputCls, ErrorBox, LevelBadge, StatusBadge, Sheet } from '../ui.jsx'
-import { Combo, levelItemBadge, PhotoPick, subJenisItems, FrozenSubChips, OrderTimeInput, SalesChannelPick, deriveSalesChannel, PriorityBadge } from '../components.jsx'
+import { Combo, levelItemBadge, PhotoPick, subJenisItems, FrozenSubChips, OrderTimeInput, SalesChannelPick, deriveSalesChannel, PriorityBadge, kompOptions, KOMP_NO_LEVEL } from '../components.jsx'
 import { VoucherMsg } from './CaseDetail.jsx'
 
 const ls = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} } }
@@ -40,7 +40,7 @@ export default function Rekap() {
   const frozen = frozenStore || !!f.produkFrozen
   const subs = subJenisItems(masters, frozen)
   const level = sj?.level
-  const komp = (masters?.kompensasi || []).filter((k) => !level || k.level === level || k.level === 'Semua').sort((a, b) => (b.standard ? 1 : 0) - (a.standard ? 1 : 0))
+  const komp = kompOptions(masters, level)
   const tfrt = level === 'Critical' ? Math.min(ch?.targetFrt || 5, masters?.criticalFrt || 30) : ch?.targetFrt
 
   // baca chat otomatis setelah ditempel
@@ -180,10 +180,11 @@ export default function Rekap() {
               <input className={inputCls} value={f.rootCause} onChange={(e) => set('rootCause', e.target.value)} placeholder="Atau tulis sendiri" />
             </Field>
             <Field label={`Kompensasi${level ? ` (level ${level})` : ''}`} required>
+              {!level && <div className="text-xs bg-cream rounded-xl p-2.5 mb-2">{KOMP_NO_LEVEL}</div>}
               <div className="grid sm:grid-cols-2 gap-2">{komp.map((x) => (
                 <button type="button" key={x.key} onClick={() => setF((y) => ({ ...y, kompensasiKey: x.key, nilai: x.nilai || '' }))}
                   className={`text-left rounded-xl border px-3 py-2 text-sm ${f.kompensasiKey === x.key ? 'border-brick bg-brick-soft' : 'border-line'}`}>
-                  {x.label}{(!x.standard || !level) && <span className="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-[#FBE3C8] text-[#8A4B00] font-bold">Luar std</span>}
+                  {x.label}{x.outside && <span className="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-[#FBE3C8] text-[#8A4B00] font-bold">Luar std</span>}
                 </button>))}</div>
             </Field>
             {f.kompensasiKey && <Field label="Nilai (Rp)"><input className={inputCls} inputMode="numeric" value={f.nilai} onChange={(e) => set('nilai', e.target.value.replace(/\D/g, ''))} /></Field>}

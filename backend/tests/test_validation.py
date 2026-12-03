@@ -906,3 +906,11 @@ def test_ops_manager_role(ctx):
     assert c.put("/api/masters/settings", json={"value": {}}, headers=P).status_code == 403
     info = c.get("/api/public/register/info").json()
     assert any(x["role"] == "Ops Manager" and x["slots"] == 2 for x in info["roles"])
+
+
+def test_kompensasi_tanpa_level_apologize(ctx):
+    c, H, o = ctx
+    # sub jenis tanpa level: Apologize bukan di luar standard, voucher tetap di luar standard
+    k = mk(c, H, o, subJenis="Delivery / Ekspedisi", outletId=o["Online Frozen (Shopee)"], channel="Marketplace Chat").json()
+    r = c.post(f"/api/cases/{k['caseId']}/resolve", json={"rootCause": "x", "kompensasiKey": "maj-apologize"}, headers=H).json()
+    assert r["kompensasiOutsideStandard"] is False

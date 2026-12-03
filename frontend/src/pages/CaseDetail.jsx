@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom'
 import { api, useApp, useAsync, fmtDT, fmtMin, fmtRp, toLocalInput, fromLocalInput, WRITERS, LEAD, waNumber, waLink, surveyMessage, workMinutes, deskLabel } from '../lib.jsx'
 import { Btn, Card, Chip, Field, Sheet, Skeleton, ErrorBox, LevelBadge, StatusBadge, inputCls } from '../ui.jsx'
-import { SlaChip, useNow, Combo, levelItemBadge, PhotoPick } from '../components.jsx'
+import { SlaChip, useNow, Combo, levelItemBadge, PhotoPick, kompOptions, KOMP_NO_LEVEL } from '../components.jsx'
 
 const EV = { created: 'Case dibuat', responded: 'Sudah dibalas', resolved: 'Resolved', closed: 'Closed', reopened: 'Dibuka ulang', note: 'Catatan', level_changed: 'Level diubah', time_corrected: 'Waktu dikoreksi', time_requested: 'Pengajuan jam dibalas', time_approved: 'Pengajuan disetujui', time_rejected: 'Pengajuan ditolak', audit_checked: 'Audit jam', voucher_issued: 'Kode complimentary diterbitkan', edited: 'Data diubah', csat: 'CSAT customer' }
 const TL = { waktuMasuk: 'Waktu masuk', waktuFirstResponse: 'Waktu dibalas', waktuResolved: 'Resolved', waktuClosed: 'Closed' }
@@ -210,7 +210,7 @@ export function VoucherMsg({ c, notify, masters }) {
 function ResolveSheet({ open, onClose, c, masters, onDone }) {
   const sj = masters?.subJenis.find((s) => s.name === c.subJenis)
   // Level Belum Diatur (mis. Delivery / Ekspedisi): semua pilihan ditampilkan, ditandai di luar standard
-  const komp = useMemo(() => (masters?.kompensasi || []).filter((k) => !c.level || k.level === c.level || k.level === 'Semua').sort((a, b) => (b.standard ? 1 : 0) - (a.standard ? 1 : 0)), [masters, c.level])
+  const komp = useMemo(() => kompOptions(masters, c.level), [masters, c.level])
   const [rc, setRc] = useState(c.rootCause || '')
   const [pic, setPic] = useState(c.picDept || '')
   const [k, setK] = useState('')
@@ -227,11 +227,12 @@ function ResolveSheet({ open, onClose, c, masters, onDone }) {
         <Field label="PIC Dept"><select className={inputCls} value={pic} onChange={(e) => setPic(e.target.value)}>{masters?.picDept.map((p) => <option key={p}>{p}</option>)}</select></Field>
         {masters?.standardDoc?.considerations && <div className="text-xs bg-cream rounded-xl p-3"><b>Pertimbangan pemberian complimentary ({masters.standardDoc.code} bag. 5):</b> {masters.standardDoc.considerations.join(' · ')}.</div>}
         <Field label={`Bentuk kompensasi (level ${c.level || 'belum diatur'})`} required>
+          {!c.level && <div className="text-xs bg-cream rounded-xl p-2.5 mb-2">{KOMP_NO_LEVEL}</div>}
           <div className="grid gap-2">
             {komp.map((x) => (
               <button type="button" key={x.key} onClick={() => { setK(x.key); setNilai(x.nilai || '') }}
                 className={`text-left rounded-xl border px-3 py-2.5 ${k === x.key ? 'border-brick bg-brick-soft' : 'border-line'}`}>
-                <div className="font-semibold text-sm flex items-center gap-2">{x.label}{(!x.standard || !c.level) && <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#FBE3C8] text-[#8A4B00] font-bold">Di luar standard</span>}</div>
+                <div className="font-semibold text-sm flex items-center gap-2">{x.label}{x.outside && <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#FBE3C8] text-[#8A4B00] font-bold">Di luar standard</span>}</div>
                 {x.voucherJenis ? <div className="text-xs text-mute">Kode {x.voucherJenis} berikutnya otomatis dipakai</div> : !['Apologize', 'Tidak Ada'].includes(x.jenis) && <div className="text-xs text-mute">Kode tracking dibuat otomatis</div>}
               </button>
             ))}

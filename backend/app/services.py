@@ -51,6 +51,8 @@ async def seed_if_empty():
                 await db.channels.update_one({"name": ch["name"]}, {"$set": fill})
     if await db.kompensasi.count_documents({}) == 0:
         await db.kompensasi.insert_many([dict(x, order=i) for i, x in enumerate(S.KOMPENSASI)])
+    # migrasi: pilihan kompensasi yang dihapus (case lama tetap menyimpan label & kodenya)
+    await db.kompensasi.delete_many({"key": {"$in": S.REMOVED_KOMPENSASI}})
     for key, val, extra in (("targets", S.TARGETS, {}), ("settings", S.SETTINGS, {}),
                             ("penanggungJawab", S.PENANGGUNG_JAWAB, {}),
                             ("resolutionTarget", S.RESOLUTION_TARGET, {"criticalFrt": S.CRITICAL_FRT})):

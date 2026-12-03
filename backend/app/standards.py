@@ -192,6 +192,8 @@ SUB_JENIS = [
 ]
 
 # Bentuk kompensasi (CRM.STD.001 5.1). jenis = bentuk dasar untuk statistik.
+# Complimentary Kit 1/2/3 dihapus dari pilihan (permintaan CRM, 3 Des 2026)
+REMOVED_KOMPENSASI = ["cri-kit1", "cri-kit2", "cri-kit3"]
 KOMPENSASI = [
     {"key": "min-apologize", "level": "Minor", "label": "Apologize", "jenis": "Apologize", "nilai": 0, "standard": True},
     {"key": "min-v5", "level": "Minor", "label": "Voucher Diskon 5K", "jenis": "Voucher", "nilai": 5000, "standard": True, "voucherJenis": "Voucher Diskon 5K"},
@@ -201,9 +203,6 @@ KOMPENSASI = [
     {"key": "maj-replacement", "level": "Major", "label": "Replacement (porsi baru)", "jenis": "Replacement", "nilai": 0, "standard": True},
     {"key": "maj-comp", "level": "Major", "label": "Complimentary 1 menu setara (salah produk)", "jenis": "Complimentary", "nilai": 0, "standard": True},
     {"key": "cri-apologize", "level": "Critical", "label": "Apologize", "jenis": "Apologize", "nilai": 0, "standard": True},
-    {"key": "cri-kit1", "level": "Critical", "label": "Replacement + Complimentary Kit 1 (spoiled/benda asing)", "jenis": "Complimentary", "nilai": 0, "standard": True},
-    {"key": "cri-kit2", "level": "Critical", "label": "Complimentary Kit 2 (perkelahian/berpotensi viral)", "jenis": "Complimentary", "nilai": 0, "standard": True},
-    {"key": "cri-kit3", "level": "Critical", "label": "Complimentary Kit 3 (health/safety incident)", "jenis": "Complimentary", "nilai": 0, "standard": True},
     {"key": "cri-medis", "level": "Critical", "label": "Cover Pengobatan", "jenis": "Cover Pengobatan", "nilai": 0, "standard": True},
     {"key": "all-refund", "level": "Semua", "label": "Refund", "jenis": "Refund", "nilai": 0, "standard": False},
     {"key": "all-none", "level": "Semua", "label": "Tidak Ada", "jenis": "Tidak Ada", "nilai": 0, "standard": False},

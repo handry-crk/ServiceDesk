@@ -79,7 +79,7 @@ def test_full_flow(c):
     assert r["kompensasiOutsideStandard"] is True
 
     # critical undercooked butuh cost center final
-    c.post(f"/api/cases/{crit}/resolve", json={"rootCause": "Suhu minyak", "kompensasiKey": "cri-kit1"}, headers=A)
+    c.post(f"/api/cases/{crit}/resolve", json={"rootCause": "Suhu minyak", "kompensasiKey": "cri-medis"}, headers=A)
     assert c.post(f"/api/cases/{crit}/close", json={"followUpUlang": "N"}, headers=A).status_code == 400
     assert c.post(f"/api/cases/{crit}/close", json={"followUpUlang": "N", "costCenterFinal": "Operasional"},
                   headers=A).status_code == 200

@@ -914,3 +914,9 @@ def test_kompensasi_tanpa_level_apologize(ctx):
     k = mk(c, H, o, subJenis="Delivery / Ekspedisi", outletId=o["Online Frozen (Shopee)"], channel="Marketplace Chat").json()
     r = c.post(f"/api/cases/{k['caseId']}/resolve", json={"rootCause": "x", "kompensasiKey": "maj-apologize"}, headers=H).json()
     assert r["kompensasiOutsideStandard"] is False
+
+
+def test_kit_dihapus(ctx):
+    c, H, o = ctx
+    keys = [k["key"] for k in c.get("/api/masters", headers=H).json()["kompensasi"]]
+    assert not any(k.startswith("cri-kit") for k in keys) and "cri-medis" in keys

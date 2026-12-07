@@ -920,3 +920,19 @@ def test_kit_dihapus(ctx):
     c, H, o = ctx
     keys = [k["key"] for k in c.get("/api/masters", headers=H).json()["kompensasi"]]
     assert not any(k.startswith("cri-kit") for k in keys) and "cri-medis" in keys
+
+
+def test_ops_director_role(ctx):
+    c, H, o = ctx
+    r = c.post("/api/users", json={"name": "Direktur Ops", "role": "Ops Director", "pin": "797979"}, headers=H)
+    assert r.status_code == 200 and r.json()["roleLabel"] == "Operational Director"
+    P = login(c, "Direktur Ops", "797979")
+    k = mk(c, H, o, outletId=o["Kosambi"], subJenis="Undercooked", ringkasan="opsdir", waktuMasuk=wib_iso(2025, 12, 3, 10, 0)).json()
+    assert c.get(f"/api/cases/{k['caseId']}", headers=P).status_code == 200
+    assert c.get("/api/dashboard", params={"from": "2025-12-03", "to": "2025-12-03"}, headers=P).json()["volume"]["komplain"] == 1
+    assert c.get("/api/integrity", params={"frm": "2025-12-01", "to": "2025-12-03"}, headers=P).status_code == 200
+    assert mk(c, P, o, ringkasan="tidak boleh").status_code == 403
+    assert c.put("/api/masters/settings", json={"value": {}}, headers=P).status_code == 403
+    # kuota 1
+    assert c.post("/api/users", json={"name": "Direktur 2", "role": "Ops Director", "pin": "797978"}, headers=H).status_code == 409
+    assert any(x["role"] == "Ops Director" and x["slots"] == 1 for x in c.get("/api/public/register/info").json()["roles"])

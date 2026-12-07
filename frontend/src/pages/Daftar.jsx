@@ -7,6 +7,7 @@ const DESC = {
   'CS Lead': 'Memantau case, membereskan data, memimpin meeting Service Excellence, mengelola pengaturan.',
   'Marketing TL': 'Melihat dashboard & case, menyusun insight dan action di meeting.',
   'CS Agent': 'Mencatat dan menangani komplain customer setiap hari.',
+  'Ops Director': 'Melihat semua case, dashboard, tracker complimentary, dan integritas waktu di semua area; mengisi root cause, cost center final, dan action meeting.',
   'Ops Manager': 'Melihat semua case & dashboard semua area, mengisi root cause, cost center final, kode produksi, dan action meeting.',
 }
 const STATUS = {

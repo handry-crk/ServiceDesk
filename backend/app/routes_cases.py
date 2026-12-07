@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from .auth import current_user, require, LEAD, WRITERS, MEETING_EDITORS, OPS_ROLES
-from .core import get_db, now, parse_iso, as_utc, clean, mask_phone, wib_date, Config
+from .core import get_db, now, parse_iso, as_utc, clean, mask_phone, wib_date, Config, cache_get, cache_set
 from . import standards as S
 from .logic import compute_case, load_ctx, compute_metrics, breakdown, weekly, by_hour, insights, suggest_insights, by_member, level_breakdown, by_desk
 from .services import (next_case_id, save_case, add_event, audit, find_duplicates, get_case_or_404,
@@ -188,8 +188,11 @@ async def list_cases(u=Depends(current_user), frm: Optional[str] = Query(None, a
                      subJenis: Optional[str] = None, channel: Optional[str] = None, outletId: Optional[str] = None,
                      area: Optional[str] = None, picDept: Optional[str] = None, kompensasi: Optional[str] = None,
                      luarStandard: bool = False, dataIssue: bool = False, agent: Optional[str] = None,
-                     q: Optional[str] = None, desk: Optional[str] = None, limit: int = 3000):
+                     q: Optional[str] = None, desk: Optional[str] = None, noComplaint: bool = False,
+                     limit: int = 3000):
     qq = {}
+    if not noComplaint and not subJenis:   # kontak tanpa keluhan tidak tampil di daftar case kecuali diminta
+        qq["subJenis"] = {"$ne": S.NO_COMPLAINT}
     if frm or to:
         qq["tanggalMasuk"] = {"$gte": frm or "0000", "$lte": to or "9999"}
     for k, v in (("status", status), ("level", level), ("jenis", jenis), ("subJenis", subJenis),
@@ -218,6 +221,8 @@ async def get_case(case_id: str, u=Depends(current_user)):
     ev = [clean(e) async for e in get_db().events.find({"caseId": case_id}).sort("at", 1)]
     d = out_case(c, u)
     d["events"] = ev
+    from .services import possible_duplicates
+    d["possibleDuplicates"] = await possible_duplicates(c)
     d["surveyUrl"] = f"{Config.PUBLIC_BASE_URL}/survei/{c.get('surveyToken')}" if c.get("surveyToken") else None
     if c.get("voucherCode"):
         d["voucher"] = clean(await get_db().vouchers.find_one({"kode": c["voucherCode"]}))
@@ -649,11 +654,87 @@ async def delete_case(case_id: str, u=Depends(require("Admin"))):
 
 # ------------------------------------------------------------------ inbox
 
+STALE_DAYS = 7
+AUTO_CLOSE_DAYS = 14
+
+
+@router.get("/cases-duplicates")
+async def cases_duplicates(u=Depends(current_user)):
+    from .services import duplicate_groups
+    out = []
+    for rows in await duplicate_groups():
+        out.append({"ringkasan": rows[0].get("ringkasan"), "waktuMasuk": clean({"w": rows[0]["waktuMasuk"]})["w"],
+                    "cases": [{k: r.get(k) for k in ("caseId", "outletName", "status", "level", "subJenis")} for r in rows]})
+    return {"groups": out, "cases": sum(len(g["cases"]) - 1 for g in out)}
+
+
+class MergeIn(BaseModel):
+    duplicateId: str
+
+
+@router.post("/cases/{case_id}/merge")
+async def merge_case(case_id: str, body: MergeIn, u=Depends(require(*LEAD))):
+    """Gabungkan: case duplikat dihapus dari hitungan, isinya disimpan di riwayat case utama dan di audit."""
+    if body.duplicateId == case_id:
+        raise HTTPException(400, "Pilih case lain sebagai duplikat.")
+    keep = await get_case_or_404(case_id)
+    dup = await get_case_or_404(body.duplicateId)
+    await check_period_lock(dup, u)
+    db = get_db()
+    if dup.get("voucherCode") and not keep.get("voucherCode"):
+        keep["voucherCode"] = dup["voucherCode"]
+        await db.vouchers.update_one({"kode": dup["voucherCode"]}, {"$set": {"caseId": case_id}})
+    extra = f"Gabungan dari {dup['caseId']} ({dup.get('outletName') or '-'})"
+    keep["notes"] = (keep.get("notes") + " · " if keep.get("notes") else "") + extra
+    keep["mergedFrom"] = (keep.get("mergedFrom") or []) + [dup["caseId"]]
+    await save_case(keep)
+    await db.cases.delete_one({"caseId": dup["caseId"]})
+    await db.events.update_many({"caseId": dup["caseId"]}, {"$set": {"caseId": case_id, "mergedFrom": dup["caseId"]}})
+    await add_event(case_id, "merged", u, {"from": dup["caseId"], "outlet": dup.get("outletName"),
+                                           "status": dup.get("status")})
+    await audit(u, f"merge {dup['caseId']} -> {case_id}", clean(dup), None, "gabungkan duplikat")
+    return {"ok": True}
+
+
+@router.post("/cases/{case_id}/not-duplicate")
+async def not_duplicate(case_id: str, body: MergeIn, u=Depends(require(*WRITERS))):
+    db = get_db()
+    await get_case_or_404(case_id)
+    await get_case_or_404(body.duplicateId)
+    await db.cases.update_one({"caseId": case_id}, {"$addToSet": {"notDuplicateOf": body.duplicateId}})
+    await db.cases.update_one({"caseId": body.duplicateId}, {"$addToSet": {"notDuplicateOf": case_id}})
+    return {"ok": True}
+
+
+@router.post("/cases-close-stale")
+async def close_stale(body: dict | None = None, u=Depends(require(*LEAD))):
+    """Tutup sekaligus case Resolved yang sudah lebih dari 14 hari tanpa kabar dari customer."""
+    from .logic import needs_cost_final
+    db = get_db()
+    t = now()
+    dry = bool((body or {}).get("dryRun"))
+    closed, skipped = [], []
+    async for c in db.cases.find(area_filter(u, {"status": "Resolved"})):
+        if not c.get("waktuResolved") or (t - as_utc(c["waktuResolved"])).days <= AUTO_CLOSE_DAYS:
+            continue
+        if needs_cost_final(c) and not c.get("costCenterFinal"):
+            skipped.append(c["caseId"])
+            continue
+        closed.append(c["caseId"])
+        if not dry:
+            c.update(followUpUlang=c.get("followUpUlang") or "N", waktuClosed=t, status="Closed", closedBulk=True)
+            await save_case(c)
+            await add_event(c["caseId"], "closed", u, {"followUpUlang": "N", "bulk": f"> {AUTO_CLOSE_DAYS} hari tanpa kabar"})
+    if closed and not dry:
+        await audit(u, f"close stale {len(closed)} case", None, closed, "tutup massal Resolved > 14 hari")
+    return {"closed": closed, "skipped": skipped, "dryRun": dry}
+
+
 @router.get("/inbox")
 async def inbox(u=Depends(current_user), desk: Optional[str] = None):
     """desk: Online / Offline / all. Default: desk milik user (CS Agent), selain itu semua."""
     db = get_db()
-    q = area_filter(u, {"status": {"$in": ["Open", "Responded", "Resolved"]}})
+    q = area_filter(u, {"status": {"$in": ["Open", "Responded", "Resolved"]}, "subJenis": {"$ne": S.NO_COMPLAINT}})
     allrows = [c async for c in db.cases.find(q)]
     desk = desk or u.get("desk") or "all"
     counts = {dk: sum(1 for c in allrows if c.get("desk", "Offline") == dk and c["status"] == "Open") for dk in S.DESKS}
@@ -672,16 +753,26 @@ async def inbox(u=Depends(current_user), desk: Optional[str] = None):
 
     rows.sort(key=urgency)
     sec = {"open": [], "responded": [], "resolved": []}
+    drafts = []
     resolved_older = 0
     for c in rows:
+        if not c.get("subJenis") and c["status"] != "Resolved":
+            # case dari form CSAT yang belum diklasifikasi: masuk Draft sampai sub jenis dipilih
+            drafts.append(out_case(c, u))
+            continue
         if c["status"] == "Resolved" and c.get("waktuResolved") and \
                 (t - as_utc(c["waktuResolved"])).days > 14:
             resolved_older += 1  # menunggu konfirmasi > 14 hari: tidak ditampilkan di Inbox
             continue
         d = out_case(c, u)
         d["ageMin"] = round((t - as_utc(c["waktuMasuk"])).total_seconds() / 60)
+        if c["status"] != "Resolved":
+            # lewat SLA lebih dari 7 hari = tertunggak: dikumpulkan di blok terpisah, bukan alarm merah
+            d["stale"] = urgency(c)[1] < -STALE_DAYS * 1440
         sec[c["status"].lower()].append(d)
     sec["resolvedOlder"] = resolved_older
+    sec["caseDrafts"] = drafts
+    sec["staleDays"] = STALE_DAYS
     csat = [clean(x) async for x in db.csat.find({"triage": "belum", "needsTriage": True}).sort("timestamp", -1).limit(50)]
     reviews = [clean(x) async for x in db.reviews.find({"needsTriage": True, "linkedCaseId": None,
                                                         "triage": {"$ne": "tidak_perlu"}}).sort("tanggal", -1).limit(50)]
@@ -765,6 +856,15 @@ async def _members(cases, targets):
 
 
 async def build_dashboard(frm: str, to: str, u=None, brand=None, area=None, line=None):
+    scope = tuple(u.get("areas") or []) if u and u["role"] == "Manager Area" else None
+    key = ("dash", frm, to, brand, area, line, scope)
+    hit = cache_get(key)
+    if hit is not None:
+        return dict(hit)
+    return dict(cache_set(key, await _build_dashboard(frm, to, u, brand, area, line)))
+
+
+async def _build_dashboard(frm: str, to: str, u=None, brand=None, area=None, line=None):
     ctx = await load_ctx()
     targets = ctx["targets"]
     cases = await cases_in_period(frm, to, u, brand, area, ctx, line)
@@ -1018,6 +1118,13 @@ async def _top5(dash):
 
 @router.get("/meetings/{mid}")
 async def get_meeting(mid: str, u=Depends(current_user)):
+    hit = cache_get(("meeting", mid))
+    if hit is not None:
+        return hit
+    return cache_set(("meeting", mid), await _get_meeting(mid))
+
+
+async def _get_meeting(mid: str):
     db = get_db()
     m = await db.meetings.find_one({"id": mid})
     if not m:

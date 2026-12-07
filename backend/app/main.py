@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 
-from .core import init_db, Config, log
+from .core import init_db, Config, log, cache_clear
 from .services import seed_if_empty
 from . import routes_cases, routes_other, routes_register, routes_integrity, routes_komp, routes_rekap, routes_bulk, routes_daily
 
@@ -36,6 +36,15 @@ app.add_middleware(CORSMiddleware, allow_origins=os.getenv("CORS_ORIGINS", "*").
 async def validation_handler(request: Request, exc: RequestValidationError):
     fields = ", ".join(str(e["loc"][-1]) for e in exc.errors())
     return JSONResponse(status_code=422, content={"detail": f"Data belum lengkap atau formatnya salah: {fields}"})
+
+
+@app.middleware("http")
+async def clear_cache_on_write(request: Request, call_next):
+    """Setiap perubahan data mengosongkan cache dashboard/meeting, jadi angka tidak pernah tertinggal."""
+    resp = await call_next(request)
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        cache_clear()
+    return resp
 
 
 app.include_router(routes_cases.router)

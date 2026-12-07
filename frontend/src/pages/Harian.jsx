@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, useApp, useAsync, fmtD, fmtNum, todayWIB, addDays, WRITERS } from '../lib.jsx'
-import { Btn, Card, ErrorBox, Field, Skeleton, Info, inputCls } from '../ui.jsx'
+import { Btn, Card, ErrorBox, Field, Skeleton, Info, inputCls, DateInput } from '../ui.jsx'
 import { ModeTabs } from './Rekap.jsx'
 
 export default function Harian() {
@@ -42,7 +42,7 @@ export default function Harian() {
 
       {writer && <Card className="p-4 mb-4">
         <div className="flex flex-wrap items-end gap-3 mb-3">
-          <Field label="Tanggal"><input type="date" className={inputCls + ' !w-auto'} value={f.tanggal} max={today} onChange={(e) => setF({ ...f, tanggal: e.target.value || today })} /></Field>
+          <Field label="Tanggal"><DateInput type="date" className={inputCls + ' !w-auto'} value={f.tanggal} max={today} onChange={(e) => setF({ ...f, tanggal: e.target.value || today })} /></Field>
           <div className="text-sm text-mute pb-2">Total: <b className="text-ink tabnum">{fmtNum(totTrx)}</b> transaksi · <b className="text-ink tabnum">{totKom}</b> komplain diterima</div>
         </div>
         <div className="overflow-x-auto"><table className="w-full text-sm">

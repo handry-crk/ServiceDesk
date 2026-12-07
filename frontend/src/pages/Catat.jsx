@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, useApp, toLocalInput, fromLocalInput, compressImage, fmtMin, WRITERS, LEAD } from '../lib.jsx'
-import { Btn, Card, Chip, Field, inputCls, ErrorBox, LevelBadge } from '../ui.jsx'
+import { Btn, Card, Chip, Field, inputCls, ErrorBox, LevelBadge, DateInput } from '../ui.jsx'
 import { Combo, levelItemBadge, subJenisItems, FrozenSubChips, OrderTimeInput, SalesChannelPick, deriveSalesChannel, PriorityBadge } from '../components.jsx'
 import { ModeTabs } from './Rekap.jsx'
 
@@ -181,7 +181,7 @@ export default function Catat() {
           <div className="flex flex-wrap gap-2 items-center">
             <Chip active={!waktu} onClick={() => setWaktu(null)}>Sekarang</Chip>
             <Chip onClick={() => quick(15)}>−15 mnt</Chip><Chip onClick={() => quick(60)}>−1 jam</Chip>
-            <input type="datetime-local" className={inputCls + ' !w-auto !min-h-[40px]'} value={waktu || ''} max={toLocalInput()} onChange={(e) => setWaktu(e.target.value || null)} />
+            <DateInput type="datetime-local" className={inputCls + ' !w-auto !min-h-[40px]'} value={waktu || ''} max={toLocalInput()} onChange={(e) => setWaktu(e.target.value || null)} />
           </div>
           <div className="text-xs text-mute mt-1">Isi jam pesan customer <b>masuk</b> (lihat di chat), bukan jam Anda mencatat.</div>
         </Field>

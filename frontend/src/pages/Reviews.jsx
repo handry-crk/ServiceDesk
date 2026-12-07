@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, useApp, useAsync, fmtDT, fmtNum, presets, toLocalInput, fromLocalInput, WRITERS } from '../lib.jsx'
-import { Btn, Card, Chip, ErrorBox, Skeleton, PeriodPicker, LevelBadge, Sheet, Field, inputCls, Empty, Info } from '../ui.jsx'
+import { Btn, Card, Chip, ErrorBox, Skeleton, PeriodPicker, LevelBadge, Sheet, Field, inputCls, Empty, Info, DateInput } from '../ui.jsx'
 import { Combo, levelItemBadge } from '../components.jsx'
 import { HBar } from './Dashboard.jsx'
 
@@ -57,7 +57,7 @@ function ReviewTab() {
       <Sheet open={add} onClose={() => setAdd(false)} title="Tambah review online">
         <div className="space-y-3">
           <div className="flex gap-2">{(masters?.reviewPlatforms || ['GoFood', 'GrabFood', 'ShopeeFood']).map((x) => <Chip key={x} active={nr.platform === x} onClick={() => setNr({ ...nr, platform: x })}>{x}</Chip>)}</div>
-          <Field label="Tanggal"><input type="datetime-local" className={inputCls} value={nr.tanggal} onChange={(e) => setNr({ ...nr, tanggal: e.target.value })} /></Field>
+          <Field label="Tanggal"><DateInput type="datetime-local" className={inputCls} value={nr.tanggal} onChange={(e) => setNr({ ...nr, tanggal: e.target.value })} /></Field>
           <Field label="Outlet"><Combo items={outlets} value={nr.outletId} onChange={(v) => setNr({ ...nr, outletId: v })} /></Field>
           <Field label="Rating"><div className="flex gap-2">{[1, 2, 3, 4, 5].map((x) => <Chip key={x} active={nr.rating === x} onClick={() => setNr({ ...nr, rating: x })}>★{x}</Chip>)}</div></Field>
           <Field label="Review"><textarea className={inputCls + ' py-2'} value={nr.review} onChange={(e) => setNr({ ...nr, review: e.target.value })} /></Field>

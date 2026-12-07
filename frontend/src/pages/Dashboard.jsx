@@ -94,7 +94,7 @@ export function MetricsTable({ d }) {
         <tbody>
           {d.table.map((r) => {
             const isMin = ['frt', 'avgResolution'].includes(r.key)
-            const f = (x) => x === null || x === undefined ? '–' : isMin ? `${fmtNum(x)} mnt` : fmtPct(x)
+            const f = (x) => x === null || x === undefined ? '–' : isMin ? (x >= 60 ? fmtMin(x) : `${fmtNum(x)} mnt`) : fmtPct(x)
             return (
               <tr key={r.key} className="border-t border-line">
                 <td className="px-3 py-2 text-mute">{r.group}</td>
@@ -156,6 +156,9 @@ export function SalesChannelTable({ d, meeting }) {
 export function MemberTable({ d }) {
   const tg = d.targets.frt?.target
   const rows = d.members || []
+  // kolom pengawasan jam hanya tampil kalau sudah ada datanya
+  const hasSys = rows.some((r) => r.frtSystem != null)
+  const hasManual = rows.some((r) => r.manualPct != null)
   return (
     <Card className="overflow-x-auto">
       <h3 className="font-bold p-4 pb-1">First response per member<Info text="Dihitung per orang yang menekan Sudah dibalas (data impor sheet lama: kolom CS agent). FRT = menit jam kerja dari masuk sampai dibalas (hari libur tidak dihitung). Tunggu = waktu tunggu customer menurut jam kalender. Sistem = jam tombol benar-benar ditekan." /></h3>
@@ -168,15 +171,15 @@ export function MemberTable({ d }) {
           </div>
         </div>))}</div>}
       <table className="w-full text-sm">
-        <thead className="text-left text-mute"><tr>{['Member', 'Desk', 'Dibalas', 'FRT rata-rata', 'Median', 'Tunggu (kalender)', '% SLA', 'Telat', 'Critical telat', 'FRT sistem', '% jam manual'].map((h) => <th key={h} className="px-3 py-2 font-semibold whitespace-nowrap">{h}</th>)}</tr></thead>
+        <thead className="text-left text-mute"><tr>{['Member', 'Desk', 'Dibalas', 'FRT rata-rata', 'Median', 'Tunggu (kalender)', '% SLA', 'Telat', 'Critical telat', ...(hasSys ? ['FRT sistem'] : []), ...(hasManual ? ['% jam manual'] : [])].map((h) => <th key={h} className="px-3 py-2 font-semibold whitespace-nowrap">{h}</th>)}</tr></thead>
         <tbody>{rows.map((r) => (
           <tr key={r.name} className="border-t border-line tabnum">
             <td className="px-3 py-2 font-semibold">{r.name}</td><td className="px-3 py-2 text-xs text-mute whitespace-nowrap">{r.desk === 'Online' ? 'Online / Marketplace' : r.desk === 'Offline' ? 'Offline' : '–'}</td><td className="px-3 py-2">{r.count}</td>
-            <td className={`px-3 py-2 font-bold ${r.onTarget === false ? 'text-brick' : r.onTarget ? 'text-ok' : ''}`}>{fmtMin(r.avgFrt)}</td>
-            <td className="px-3 py-2">{fmtMin(r.medianFrt)}</td><td className="px-3 py-2">{fmtMin(r.avgWait)}</td>
+            <td className={`px-3 py-2 font-bold whitespace-nowrap ${r.onTarget === false ? 'text-brick' : r.onTarget ? 'text-ok' : ''}`}>{fmtMin(r.avgFrt)}</td>
+            <td className="px-3 py-2 whitespace-nowrap">{fmtMin(r.medianFrt)}</td><td className="px-3 py-2 whitespace-nowrap">{fmtMin(r.avgWait)}</td>
             <td className="px-3 py-2">{fmtPct(r.slaResponse)}</td><td className="px-3 py-2">{r.late}</td>
             <td className={`px-3 py-2 ${r.criticalLate ? 'text-brick font-bold' : ''}`}>{r.criticalLate}/{r.critical}</td>
-            <td className="px-3 py-2">{fmtMin(r.frtSystem)}</td><td className="px-3 py-2">{fmtPct(r.manualPct)}</td>
+            {hasSys && <td className="px-3 py-2 whitespace-nowrap">{fmtMin(r.frtSystem)}</td>}{hasManual && <td className="px-3 py-2">{fmtPct(r.manualPct)}</td>}
           </tr>))}
           {rows.length === 0 && <tr><td colSpan={11} className="px-3 py-4 text-mute">Belum ada case yang dibalas.</td></tr>}
         </tbody>
@@ -291,7 +294,7 @@ export function HourChart({ hours }) {
       <BarChart data={hours} margin={{ left: 0, right: 8, top: 10, bottom: 0 }} barCategoryGap={2}>
         <CartesianGrid stroke={GRID} vertical={false} />
         <XAxis dataKey="hour" tick={axis} tickLine={false} axisLine={{ stroke: GRID }} interval={1} />
-        <YAxis tick={axis} tickLine={false} axisLine={false} width={44} />
+        <YAxis tick={axis} tickLine={false} axisLine={false} width={56} label={{ value: 'menit', angle: -90, position: 'insideLeft', style: { fontSize: 11, fill: '#7A716B', textAnchor: 'middle' } }} />
         <Tooltip content={<Tip labelFmt={(h) => `Jam ${String(h).padStart(2, '0')}.00–${String(h).padStart(2, '0')}.59`} fmt={(v, k) => k === 'avgFrt' ? fmtMin(v) : fmtNum(v)} />} cursor={{ fill: '#F5F0E6' }} />
         <Bar dataKey="avgFrt" name="Waktu tunggu" radius={[4, 4, 0, 0]} maxBarSize={18}>
           {hours.map((h) => <Cell key={h.hour} fill={h.hour >= 19 || h.hour < 8 ? BRICK : '#D9A39E'} />)}

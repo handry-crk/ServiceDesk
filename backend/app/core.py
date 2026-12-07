@@ -168,3 +168,56 @@ def mask_phone(p):
     if len(digits) < 7:
         return "****"
     return digits[:4] + "****" + digits[-3:]
+
+
+# ------------------------------------------------------------------ teks rusak (mojibake)
+_MOJI = ("Ã", "â€", "ðŸ", "Â", "â\x80", "ð\x9f", "ï¸")
+
+
+def fix_text(s):
+    """Perbaiki teks UTF-8 yang terbaca sebagai Latin-1/Windows-1252 (mis. "ðŸ¥¹" → emoji, "â€¦" → "…").
+    Aman dijalankan berulang: teks yang sudah benar dikembalikan apa adanya."""
+    if not isinstance(s, str) or not any(m in s for m in _MOJI):
+        return s
+    out = s
+    for _ in range(2):  # kadang rusak dua lapis
+        b = bytearray()
+        for ch in out:
+            try:
+                b += ch.encode("cp1252")
+            except UnicodeEncodeError:
+                if ord(ch) < 256:
+                    b.append(ord(ch))
+                else:
+                    return out
+        try:
+            new = bytes(b).decode("utf-8")
+        except UnicodeDecodeError:
+            return out
+        if new == out or not any(m in new for m in _MOJI):
+            return new
+        out = new
+    return out
+
+
+# ------------------------------------------------------------------ cache singkat untuk halaman berat
+_CACHE = {}
+CACHE_TTL = 60
+
+
+def cache_get(key):
+    hit = _CACHE.get(key)
+    if hit and (datetime.now(timezone.utc) - hit[0]).total_seconds() < CACHE_TTL:
+        return hit[1]
+    return None
+
+
+def cache_set(key, value):
+    if len(_CACHE) > 200:
+        _CACHE.clear()
+    _CACHE[key] = (datetime.now(timezone.utc), value)
+    return value
+
+
+def cache_clear():
+    _CACHE.clear()

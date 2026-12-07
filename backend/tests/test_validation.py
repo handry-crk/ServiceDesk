@@ -839,7 +839,7 @@ def test_no_complaint(ctx):
     r = c.post("/api/cases/rekap", json={"channel": "Review Online", "reviewPlatform": "GoFood", "rating": 5, "outletId": o["Jagakarsa"],
                "subJenis": "No Complaint", "ringkasan": "enak banget", "waktuMasuk": wib_iso(2026, 3, 4, 10, 0),
                "waktuFirstResponse": wib_iso(2026, 3, 4, 10, 5), "waktuResolved": wib_iso(2026, 3, 4, 10, 5), "force": True}, headers=H).json()
-    assert r["status"] == "Resolved" and r["kompensasiOutsideStandard"] is False and not r.get("voucherCode") and r["dataOk"] is True
+    assert r["status"] == "Closed" and r["kompensasiOutsideStandard"] is False and not r.get("voucherCode") and r["dataOk"] is True
     # diubah jadi komplain sungguhan → kembali dihitung
     r = c.patch(f"/api/cases/{a['caseId']}", json={"subJenis": "Hospitality"}, headers=H).json()
     assert r["tipe"] == "Komplain" and r["level"] == "Minor"
@@ -936,3 +936,91 @@ def test_ops_director_role(ctx):
     # kuota 1
     assert c.post("/api/users", json={"name": "Direktur 2", "role": "Ops Director", "pin": "797978"}, headers=H).status_code == 409
     assert any(x["role"] == "Ops Director" and x["slots"] == 1 for x in c.get("/api/public/register/info").json()["roles"])
+
+
+def test_fix_text():
+    from app.core import fix_text
+    bad = "enak banget ðŸ¥¹ yaâ€¦â€¦"
+    assert fix_text(bad) == "enak banget 🥹 ya……"
+    assert fix_text("café déjà 🥹 …") == "café déjà 🥹 …"       # teks benar tidak berubah
+    assert fix_text("Ã© sudah") == "é sudah" and fix_text(None) is None
+
+
+def test_mojibake_fixed_on_save(ctx):
+    c, H, o = ctx
+    k = mk(c, H, o, ringkasan="pelayanan lama ðŸ˜¡ sekaliâ€¦").json()
+    assert k["ringkasan"] == "pelayanan lama 😡 sekali…"
+
+
+def test_duplicate_warning_and_merge(ctx):
+    c, H, o = ctx
+    w = wib_iso(2025, 11, 20, 10, 0)
+    txt = "cimolnya keras dan dingin waktu sampai rumah"
+    a = mk(c, H, o, ringkasan=txt, waktuMasuk=w, outletId=o["Jagakarsa"]).json()
+    b = mk(c, H, o, ringkasan=txt.upper(), waktuMasuk=w, outletId=o["Kosambi"]).json()
+    x = mk(c, H, o, ringkasan="keluhan lain yang berbeda isinya", waktuMasuk=w).json()
+    d = c.get(f"/api/cases/{a['caseId']}", headers=H).json()
+    assert [p["caseId"] for p in d["possibleDuplicates"]] == [b["caseId"]]
+    assert c.get(f"/api/cases/{x['caseId']}", headers=H).json()["possibleDuplicates"] == []
+    g = c.get("/api/cases-duplicates", headers=H).json()
+    assert any({a["caseId"], b["caseId"]} == {r["caseId"] for r in grp["cases"]} for grp in g["groups"])
+    # gabungkan: duplikat hilang dari daftar, tercatat di riwayat case utama
+    assert c.post(f"/api/cases/{a['caseId']}/merge", json={"duplicateId": b["caseId"]}, headers=H).status_code == 200
+    assert c.get(f"/api/cases/{b['caseId']}", headers=H).status_code == 404
+    d = c.get(f"/api/cases/{a['caseId']}", headers=H).json()
+    assert d["possibleDuplicates"] == [] and any(e["type"] == "merged" for e in d["events"]) and d["mergedFrom"] == [b["caseId"]]
+    # bukan duplikat: peringatan hilang
+    e1 = mk(c, H, o, ringkasan=txt + " lagi ya", waktuMasuk=w).json()
+    e2 = mk(c, H, o, ringkasan=txt + " lagi ya", waktuMasuk=w, outletId=o["Kosambi"]).json()
+    assert c.post(f"/api/cases/{e1['caseId']}/not-duplicate", json={"duplicateId": e2["caseId"]}, headers=H).status_code == 200
+    assert c.get(f"/api/cases/{e1['caseId']}", headers=H).json()["possibleDuplicates"] == []
+    g = c.get("/api/cases-duplicates", headers=H).json()
+    assert not any(e1["caseId"] in {r["caseId"] for r in grp["cases"]} for grp in g["groups"])
+
+
+def test_no_complaint_auto_closed_and_hidden(ctx):
+    c, H, o = ctx
+    k = mk(c, H, o, subJenis="No Complaint", ringkasan="Tidak ada komentar").json()
+    c.post(f"/api/cases/{k['caseId']}/respond", headers=H)
+    r = c.post(f"/api/cases/{k['caseId']}/resolve", json={"rootCause": "Tidak ada keluhan", "kompensasiKey": "all-none"}, headers=H).json()
+    assert r["status"] == "Closed" and r["waktuClosed"]
+    ids = [x["caseId"] for x in c.get("/api/cases", headers=H).json()]
+    assert k["caseId"] not in ids
+    assert k["caseId"] in [x["caseId"] for x in c.get("/api/cases", params={"noComplaint": "true"}, headers=H).json()]
+    k2 = mk(c, H, o, subJenis="No Complaint", ringkasan="Tidak ada komentar juga").json()
+    inbox = c.get("/api/inbox", params={"desk": "all"}, headers=H).json()
+    assert k2["caseId"] not in [x["caseId"] for x in inbox["open"]]
+
+
+def test_inbox_stale_and_bulk_close(ctx):
+    c, H, o = ctx
+    old = mk(c, H, o, ringkasan="kasus lama sekali belum dibalas", waktuMasuk=wib_iso(2025, 9, 1, 10, 0)).json()
+    inbox = c.get("/api/inbox", params={"desk": "all"}, headers=H).json()
+    row = next(x for x in inbox["open"] if x["caseId"] == old["caseId"])
+    assert row["stale"] is True and inbox["staleDays"] == 7
+    fresh = mk(c, H, o, ringkasan="kasus baru masuk barusan").json()
+    inbox = c.get("/api/inbox", params={"desk": "all"}, headers=H).json()
+    assert next(x for x in inbox["open"] if x["caseId"] == fresh["caseId"])["stale"] is False
+    # tutup massal: Resolved > 14 hari
+    c.post(f"/api/cases/{old['caseId']}/respond", headers=H)
+    c.post(f"/api/cases/{old['caseId']}/resolve", json={"rootCause": "x", "kompensasiKey": "min-apologize"}, headers=H)
+    from app.core import get_db
+    import asyncio
+    from datetime import timedelta, timezone
+    async def age():
+        await get_db().cases.update_one({"caseId": old["caseId"]},
+                                        {"$set": {"waktuResolved": datetime.now(timezone.utc) - timedelta(days=20)}})
+    asyncio.run(age())
+    dry = c.post("/api/cases-close-stale", json={"dryRun": True}, headers=H).json()
+    assert old["caseId"] in dry["closed"] and c.get(f"/api/cases/{old['caseId']}", headers=H).json()["status"] == "Resolved"
+    r = c.post("/api/cases-close-stale", json={}, headers=H).json()
+    assert old["caseId"] in r["closed"]
+    assert c.get(f"/api/cases/{old['caseId']}", headers=H).json()["status"] == "Closed"
+
+
+def test_dashboard_cache_cleared_on_write(ctx):
+    c, H, o = ctx
+    p = {"from": "2025-08-05", "to": "2025-08-05"}
+    assert c.get("/api/dashboard", params=p, headers=H).json()["volume"]["komplain"] == 0
+    mk(c, H, o, ringkasan="komplain untuk uji cache dashboard", waktuMasuk=wib_iso(2025, 8, 5, 10, 0))
+    assert c.get("/api/dashboard", params=p, headers=H).json()["volume"]["komplain"] == 1

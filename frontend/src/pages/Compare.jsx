@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Cell } from 'recharts'
 import { api, useAsync, fmtNum, fmtPct, fmtRp, fmtD, todayWIB } from '../lib.jsx'
-import { Card, Chip, ErrorBox, Skeleton, Info, CARA_HITUNG, inputCls } from '../ui.jsx'
+import { Card, Chip, ErrorBox, Skeleton, Info, CARA_HITUNG, inputCls, DateInput } from '../ui.jsx'
 import { Tip } from './Dashboard.jsx'
 
 const BRICK = '#B42F27', MUTE = '#8A8178', GRID = '#EDE6D9'
@@ -79,7 +79,7 @@ export default function Compare({ brand, area, line, meeting }) {
         <span className="mx-1 text-line">|</span>
         {nOpts.map((x) => <Chip key={x} active={n === x} onClick={() => setN(x)}>{x} {mode === 'week' ? 'minggu' : 'bulan'}</Chip>)}
         <span className="mx-1 text-line">|</span>
-        <label className="text-sm flex items-center gap-2">s.d.<input type="date" className={inputCls + ' !min-h-[40px] !w-auto'} value={end} max={todayWIB()} onChange={(e) => setEnd(e.target.value || todayWIB())} /></label>
+        <label className="text-sm flex items-center gap-2">s.d.<DateInput type="date" className={inputCls + ' !min-h-[40px] !w-auto'} value={end} max={todayWIB()} onChange={(e) => setEnd(e.target.value || todayWIB())} /></label>
         </>}
         <span className="text-xs text-mute w-full">Minggu = Senin–Minggu. Periode terakhir yang belum penuh ditandai “berjalan” — bandingkan dengan hati-hati.</span>
       </Card>

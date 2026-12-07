@@ -7,7 +7,7 @@ from datetime import timedelta, datetime
 from openpyxl import load_workbook
 
 from . import standards as S
-from .core import get_db, now, parse_sheet_time, parse_rupiah, wib_date, as_utc, log
+from .core import get_db, now, parse_sheet_time, parse_rupiah, wib_date, as_utc, log, fix_text
 from .logic import load_ctx, compute_case
 from .services import new_id, match_outlet, survey_token, audit
 from .routes_other import prep_review, csat_needs_triage
@@ -28,7 +28,7 @@ def _rows(ws, header_first):
 def _s(v):
     if v is None:
         return None
-    s = str(v).strip()
+    s = fix_text(str(v)).strip()
     return s or None
 
 

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useParams, useSearchParams, useNavigate } from 'react-router-dom'
+import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom'
 import { api, useApp, useAsync, fmtDT, fmtMin, fmtRp, toLocalInput, fromLocalInput, WRITERS, LEAD, waNumber, waLink, surveyMessage, workMinutes, deskLabel } from '../lib.jsx'
-import { Btn, Card, Chip, Field, Sheet, Skeleton, ErrorBox, LevelBadge, StatusBadge, inputCls } from '../ui.jsx'
+import { Btn, Card, Chip, Field, Sheet, Skeleton, ErrorBox, LevelBadge, StatusBadge, inputCls, DateInput } from '../ui.jsx'
 import { SlaChip, useNow, Combo, levelItemBadge, PhotoPick, kompOptions, KOMP_NO_LEVEL } from '../components.jsx'
 
-const EV = { created: 'Case dibuat', responded: 'Sudah dibalas', resolved: 'Resolved', closed: 'Closed', reopened: 'Dibuka ulang', note: 'Catatan', level_changed: 'Level diubah', time_corrected: 'Waktu dikoreksi', time_requested: 'Pengajuan jam dibalas', time_approved: 'Pengajuan disetujui', time_rejected: 'Pengajuan ditolak', audit_checked: 'Audit jam', voucher_issued: 'Kode complimentary diterbitkan', edited: 'Data diubah', csat: 'CSAT customer' }
+const EV = { created: 'Case dibuat', responded: 'Sudah dibalas', resolved: 'Resolved', closed: 'Closed', reopened: 'Dibuka ulang', note: 'Catatan', level_changed: 'Level diubah', time_corrected: 'Waktu dikoreksi', time_requested: 'Pengajuan jam dibalas', time_approved: 'Pengajuan disetujui', time_rejected: 'Pengajuan ditolak', audit_checked: 'Audit jam', voucher_issued: 'Kode complimentary diterbitkan', edited: 'Data diubah', csat: 'CSAT customer', merged: 'Duplikat digabung' }
 const TL = { waktuMasuk: 'Waktu masuk', waktuFirstResponse: 'Waktu dibalas', waktuResolved: 'Resolved', waktuClosed: 'Closed' }
 const CC_ROOT = 'Factory/Operasional (cek root cause)'
 
@@ -47,6 +47,7 @@ export default function CaseDetail() {
         {c.photos?.length > 0 && <div className="flex gap-2 mt-3">{c.photos.map((p) => <a key={p} href={p} target="_blank" rel="noreferrer"><img src={p} className="w-20 h-20 object-cover rounded-xl border border-line" alt="" /></a>)}</div>}
         {crit && c.status === 'Open' && <div className="mt-3 rounded-xl bg-brick text-white p-3 text-sm font-semibold">Critical — balas &lt; 30 menit dan eskalasi ke Manager / Direksi.</div>}
         {c.dataIssues?.length > 0 && <div className="flex flex-wrap gap-1 mt-3">{c.dataIssues.map((i) => <span key={i} className={`text-xs px-2 py-0.5 rounded-md ${i.startsWith('Info:') ? 'bg-cream text-mute' : 'bg-[#FBF1DC] text-[#7A5410]'}`}>{i.replace('Info: ', '')}</span>)}</div>}
+        {c.possibleDuplicates?.length > 0 && <DupBox c={c} lead={lead} writer={writer} notify={notify} reload={reload} />}
         {c.timeRequest && <TimeRequestBox c={c} lead={lead} me={user} onDecide={(d, note) => act(`time-request/${d}`, { note }, d === 'approve' ? 'Pengajuan disetujui' : 'Pengajuan ditolak')} />}
         {writer && (
           <div className="flex flex-wrap gap-2 mt-4 no-print">
@@ -207,6 +208,34 @@ export function VoucherMsg({ c, notify, masters }) {
   )
 }
 
+function DupBox({ c, lead, writer, notify, reload }) {
+  const [ask, setAsk] = useState(null)
+  const post = async (path, duplicateId, msg) => {
+    try { await api(`/cases/${c.caseId}/${path}`, { method: 'POST', body: { duplicateId } }); notify(msg); setAsk(null); reload() }
+    catch (e) { notify(e.message, 'err') }
+  }
+  return (
+    <div className="mt-3 rounded-xl border-2 border-warn bg-[#FBF1DC] p-3 text-sm">
+      <div className="font-bold mb-1">⚠ Mungkin duplikat</div>
+      <p className="mb-2">Isi keluhan dan jam masuk case ini sama persis dengan case di bawah. Kalau memang satu komplain yang tercatat dua kali, gabungkan supaya tidak dihitung dobel.</p>
+      <div className="space-y-2">{c.possibleDuplicates.map((d) => (
+        <div key={d.caseId} className="flex flex-wrap items-center gap-2 bg-white rounded-lg p-2">
+          <Link to={`/case/${d.caseId}`} className="text-brick font-bold">{d.caseId}</Link>
+          <span className="text-mute flex-1 min-w-[140px]">{d.outletName} · {d.status}</span>
+          {ask === d.caseId ? <>
+            <span className="basis-full text-xs">{d.caseId} akan dihapus dari daftar dan hitungan; isinya tersimpan di riwayat {c.caseId}. Tidak bisa dibatalkan.</span>
+            <Btn size="sm" onClick={() => post('merge', d.caseId, `${d.caseId} digabung ke ${c.caseId}`)}>Ya, gabungkan</Btn>
+            <Btn size="sm" kind="ghost" onClick={() => setAsk(null)}>Batal</Btn>
+          </> : <>
+            {lead && <Btn size="sm" onClick={() => setAsk(d.caseId)}>Gabungkan ke {c.caseId}</Btn>}
+            {writer && <Btn size="sm" kind="ghost" onClick={() => post('not-duplicate', d.caseId, 'Ditandai bukan duplikat')}>Bukan duplikat</Btn>}
+          </>}
+        </div>))}</div>
+      {!lead && <p className="text-xs text-mute mt-2">Penggabungan dilakukan CRM Supervisor atau Admin.</p>}
+    </div>
+  )
+}
+
 function ResolveSheet({ open, onClose, c, masters, onDone }) {
   const sj = masters?.subJenis.find((s) => s.name === c.subJenis)
   // Level Belum Diatur (mis. Delivery / Ekspedisi): semua pilihan ditampilkan, ditandai di luar standard
@@ -339,7 +368,7 @@ function RespondSheet({ open, onClose, c, onDone, title, edit }) {
         <div className="text-sm">Masuk: <b>{fmtDT(c.waktuMasuk)}</b>{c.waktuFirstResponse && edit && <> · tercatat dibalas: <b>{fmtDT(c.waktuFirstResponse)}</b></>}</div>
         {!edit && <div className="flex flex-wrap gap-2">{[[5, '5 mnt lalu'], [15, '15 mnt lalu'], [30, '30 mnt lalu'], [60, '1 jam lalu']]
           .filter(([m]) => Date.now() - m * 60000 >= new Date(c.waktuMasuk).getTime()).map(([m, l]) => <Chip key={m} onClick={() => quick(m)}>{l}</Chip>)}</div>}
-        <Field label="Jam dibalas" required><input type="datetime-local" className={inputCls} value={v} min={masuk} max={toLocalInput()} onChange={(e) => setV(e.target.value)} /></Field>
+        <Field label="Jam dibalas" required><DateInput type="datetime-local" className={inputCls} value={v} min={masuk} max={toLocalInput()} onChange={(e) => setV(e.target.value)} /></Field>
         {v && !errMsg && <div className="text-sm bg-cream rounded-xl p-3">FRT jam kerja jadi <b>{fmtMin(frt)}</b> (target {c.targetFrtMin} mnt) — {frt <= c.targetFrtMin ? <span className="text-ok font-semibold">sesuai SLA</span> : <span className="text-brick font-semibold">lewat SLA</span>}</div>}
         {v && errMsg && <div className="text-sm text-brick">{errMsg}</div>}
         {v && !errMsg && needApproval && <div className="text-sm rounded-xl border border-warn bg-[#FBF1DC] p-3">
@@ -365,7 +394,7 @@ function TimeSheet({ open, onClose, c, onDone }) {
     <Sheet open={open} onClose={onClose} title="Koreksi waktu (CS Lead)">
       <div className="space-y-4">
         <div className="flex flex-wrap gap-2">{Object.entries(labels).map(([k, l]) => <Chip key={k} active={f === k} onClick={() => setF(k)}>{l}</Chip>)}</div>
-        <input type="datetime-local" className={inputCls} value={v} max={toLocalInput()} onChange={(e) => setV(e.target.value)} />
+        <DateInput type="datetime-local" className={inputCls} value={v} max={toLocalInput()} onChange={(e) => setV(e.target.value)} />
         {f !== 'waktuMasuk' && <Btn kind="link" onClick={() => setV('')}>Kosongkan</Btn>}
         <Field label="Alasan koreksi" required hint="Tercatat di audit log."><input className={inputCls} value={r} onChange={(e) => setR(e.target.value)} /></Field>
         <Btn className="w-full" disabled={!r.trim()} onClick={() => onDone({ field: f, value: fromLocalInput(v), reason: r })}>Simpan koreksi</Btn>
@@ -403,7 +432,7 @@ function EditSheet({ open, onClose, c, masters, onDone, limited }) {
           <Field label="Desk CS" hint="Otomatis dari channel & outlet. Ubah bila case harus ditangani desk lain."><select className={inputCls} value={b.deskOverride || ''} onChange={set('deskOverride')}><option value="">Otomatis ({deskLabel(c.deskOverride ? null : c.desk)})</option><option value="Online">CS Online / Marketplace</option><option value="Offline">CS Offline</option></select></Field>
           {c.outletType !== 'online_frozen' && <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" className="w-5 h-5" checked={!!b.produkFrozen} onChange={(e) => setB({ ...b, produkFrozen: e.target.checked })} />Komplain produk Cimol Frozen (kemasan beku)</label>}
           <Field label="No. pesanan"><input className={inputCls} value={b.orderNo || ''} onChange={set('orderNo')} /></Field>
-          <Field label="Jam order customer (beli di gerobak / kios)"><input type="datetime-local" className={inputCls} value={b.waktuOrderLocal || ''} max={toLocalInput(c.waktuMasuk)} onChange={set('waktuOrderLocal')} /></Field>
+          <Field label="Jam order customer (beli di gerobak / kios)"><DateInput type="datetime-local" className={inputCls} value={b.waktuOrderLocal || ''} max={toLocalInput(c.waktuMasuk)} onChange={set('waktuOrderLocal')} /></Field>
           <Field label="Nama customer"><input className={inputCls} value={b.customerName || ''} onChange={set('customerName')} /></Field>
           <Field label="No. HP customer"><input className={inputCls} value={b.customerPhone || ''} onChange={set('customerPhone')} /></Field>
         </>}

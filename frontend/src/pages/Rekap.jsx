@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, useApp, useAsync, toLocalInput, fromLocalInput, fmtDT, fmtMin, workMinutes, WRITERS } from '../lib.jsx'
-import { Btn, Card, Chip, Field, inputCls, ErrorBox, LevelBadge, StatusBadge, Sheet } from '../ui.jsx'
+import { Btn, Card, Chip, Field, inputCls, ErrorBox, LevelBadge, StatusBadge, Sheet, DateInput } from '../ui.jsx'
 import { Combo, levelItemBadge, PhotoPick, subJenisItems, FrozenSubChips, OrderTimeInput, SalesChannelPick, deriveSalesChannel, PriorityBadge, kompOptions, KOMP_NO_LEVEL } from '../components.jsx'
 import { VoucherMsg } from './CaseDetail.jsx'
 
@@ -156,9 +156,9 @@ export default function Rekap() {
         <div>
           <div className="text-sm font-semibold mb-2">3. Waktu</div>
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="Masuk" required><input type="datetime-local" className={inputCls} value={f.masuk} max={toLocalInput()} onChange={(e) => set('masuk', e.target.value)} /></Field>
-            <Field label="Dibalas pertama" required={!isReview}><input type="datetime-local" className={inputCls} value={f.dibalas} min={f.masuk} max={toLocalInput()} onChange={(e) => set('dibalas', e.target.value)} /></Field>
-            {done && <Field label="Selesai" hint="Kosong = sekarang"><input type="datetime-local" className={inputCls} value={f.selesai} min={f.dibalas} max={toLocalInput()} onChange={(e) => set('selesai', e.target.value)} />
+            <Field label="Masuk" required><DateInput type="datetime-local" className={inputCls} value={f.masuk} max={toLocalInput()} onChange={(e) => set('masuk', e.target.value)} /></Field>
+            <Field label="Dibalas pertama" required={!isReview}><DateInput type="datetime-local" className={inputCls} value={f.dibalas} min={f.masuk} max={toLocalInput()} onChange={(e) => set('dibalas', e.target.value)} /></Field>
+            {done && <Field label="Selesai" hint="Kosong = sekarang"><DateInput type="datetime-local" className={inputCls} value={f.selesai} min={f.dibalas} max={toLocalInput()} onChange={(e) => set('selesai', e.target.value)} />
               {parsed?.terakhir && <button type="button" className="text-xs text-brick underline mt-1" onClick={() => set('selesai', toLocalInput(parsed.terakhir))}>Pakai jam pesan terakhir</button>}</Field>}
           </div>
           {!frozenStore && <div className="mt-3"><Field label="Jam order customer" hint="Tanyakan ke customer: beli cimol di gerobak / kios jam berapa? Perkiraan boleh. Opsional bila customer tidak ingat.">

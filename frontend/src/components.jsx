@@ -9,9 +9,10 @@ export function useNow(ms = 30000) {
   return n
 }
 
-export function SlaChip({ c, now }) {
+export function SlaChip({ c, now, quiet }) {
   const age = (now - new Date(c.waktuMasuk).getTime()) / 60000
-  const cls = (bad, warn) => `text-xs font-semibold px-2 py-0.5 rounded-md ${bad ? 'bg-brick text-white' : warn ? 'bg-[#F6E6C6] text-[#7A5410]' : 'bg-[#E9E5DF]'}`
+  // quiet: case tertunggak lama, tidak lagi diberi alarm merah
+  const cls = (bad, warn) => `text-xs font-semibold px-2 py-0.5 rounded-md ${quiet ? 'bg-[#E9E5DF] text-mute' : bad ? 'bg-brick text-white' : warn ? 'bg-[#F6E6C6] text-[#7A5410]' : 'bg-[#E9E5DF]'}`
   if (c.status === 'Open') {
     const due = c.frtDueAt ? new Date(c.frtDueAt).getTime() : new Date(c.waktuMasuk).getTime() + (c.targetFrtMin || 5) * 6e4
     const over = now > due
@@ -27,19 +28,20 @@ export function SlaChip({ c, now }) {
   return null
 }
 
-export function CaseCard({ c, now, action }) {
+export function CaseCard({ c, now, action, quiet }) {
+  const issues = (c.dataIssues || []).filter((i) => !i.startsWith('Info:'))
   return (
     <div className={`bg-white rounded-2xl border p-4 ${c.level === 'Critical' ? 'border-brick border-l-4' : 'border-line'}`}>
       <Link to={`/case/${c.caseId}`} className="block">
         <div className="flex flex-wrap items-center gap-2 mb-1">
           <span className="font-bold">{c.caseId}</span><LevelBadge level={c.level} /><StatusBadge status={c.status} />
-          <SlaChip c={c} now={now} />
+          <SlaChip c={c} now={now} quiet={quiet} />
           {c.desk && <span className="text-[11px] px-1.5 py-0.5 rounded-md bg-cream text-mute font-semibold">{c.desk === 'Online' ? 'Online' : 'Offline'}</span>}
-          {!c.dataOk && <span className="text-xs text-warn font-semibold">⚠ Cek data</span>}
         </div>
-        <div className="text-sm font-semibold">{c.subJenis} · {c.outletName}</div>
+        <div className="text-sm font-semibold">{c.subJenis || 'Sub jenis belum dipilih'} · {c.outletName}</div>
         <div className="text-sm text-mute line-clamp-2">{c.ringkasan}</div>
         <div className="text-xs text-mute mt-1">{c.channel} · {fmtDT(c.waktuMasuk)} · PJ {c.penanggungJawab}</div>
+        {!c.dataOk && issues.length > 0 && <div className="text-xs text-warn font-semibold mt-1" title={issues.join('; ')}>⚠ Cek data: {issues[0]}{issues.length > 1 ? ` (+${issues.length - 1} lagi)` : ''}</div>}
       </Link>
       {action && <div className="mt-3">{action}</div>}
     </div>

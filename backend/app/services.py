@@ -8,7 +8,7 @@ from fastapi import HTTPException
 
 from . import standards as S
 from .auth import hash_pin, verify_pin
-from .core import get_db, now, as_utc, Config, log
+from .core import get_db, now, as_utc, Config, log, fix_text
 from .logic import load_ctx, compute_case
 
 
@@ -119,6 +119,22 @@ async def seed_if_empty():
             "pinHash": hash_pin(Config.DEFAULT_ADMIN_PIN), "failedPins": 0, "lockedUntil": None, "active": True,
             "role": "Admin"}})
         log.warning("RESET_ADMIN_PIN=true: PIN 'Admin' direset ke DEFAULT_ADMIN_PIN. Hapus variable ini setelah login.")
+    # migrasi: teks impor yang rusak (UTF-8 terbaca sebagai Latin-1), mis. "ðŸ¥¹" dan "â€¦"
+    fixed = 0
+    for coll, fields in ((db.cases, TEXT_FIELDS), (db.reviews, ("review", "customerName", "catatan")),
+                         (db.csat, ("kritikSaran", "nama", "outletText"))):
+        async for d in coll.find({}):
+            upd = {k: fix_text(d[k]) for k in fields if isinstance(d.get(k), str) and fix_text(d[k]) != d[k]}
+            if upd:
+                await coll.update_one({"_id": d["_id"]}, {"$set": upd})
+                fixed += 1
+    if fixed:
+        log.info("Teks rusak diperbaiki di %s dokumen.", fixed)
+    # migrasi: No Complaint yang masih menunggu konfirmasi customer → langsung Closed
+    async for d in db.cases.find({"subJenis": S.NO_COMPLAINT, "status": "Resolved"}):
+        await db.cases.update_one({"_id": d["_id"]}, {"$set": {
+            "status": "Closed", "followUpUlang": d.get("followUpUlang") or "N",
+            "waktuClosed": d.get("waktuClosed") or d.get("waktuResolved")}})
     # migrasi: review hasil impor versi awal jangan membanjiri Inbox
     await db.reviews.update_many({"klasifikasiSumber": {"$ne": "Input manual"}, "triage": {"$exists": False}},
                                  {"$set": {"triage": "tidak_perlu"}})
@@ -200,10 +216,67 @@ async def next_case_id(outlet_type):
 
 async def save_case(c, ctx=None):
     ctx = ctx or await load_ctx()
+    for k in TEXT_FIELDS:
+        if c.get(k):
+            c[k] = fix_text(c[k])
+    # No Complaint tidak menunggu konfirmasi customer: begitu selesai langsung Closed
+    if c.get("subJenis") == S.NO_COMPLAINT and c.get("status") == "Resolved":
+        c.update(status="Closed", waktuClosed=c.get("waktuClosed") or c.get("waktuResolved") or now(),
+                 followUpUlang=c.get("followUpUlang") or "N")
     compute_case(c, ctx)
     c["updatedAt"] = now()
     await get_db().cases.replace_one({"caseId": c["caseId"]}, c, upsert=True)
     return c
+
+
+TEXT_FIELDS = ("ringkasan", "notes", "customerName", "rootCause", "outletText")
+
+
+def _norm_text(s):
+    return " ".join((s or "").lower().split())
+
+
+def dup_key(c):
+    """Kunci 'mungkin duplikat': isi keluhan sama persis + jam masuk sama (per menit). Teks pendek diabaikan."""
+    txt = _norm_text(c.get("ringkasan"))
+    if len(txt) < 15 or c.get("subJenis") == S.NO_COMPLAINT or not c.get("waktuMasuk"):
+        return None
+    return txt + "|" + as_utc(c["waktuMasuk"]).strftime("%Y-%m-%dT%H:%M")
+
+
+async def duplicate_groups():
+    groups = {}
+    async for c in get_db().cases.find({}, {"caseId": 1, "ringkasan": 1, "waktuMasuk": 1, "subJenis": 1, "outletName": 1,
+                                            "status": 1, "level": 1, "notDuplicateOf": 1, "nilaiKompensasi": 1}):
+        k = dup_key(c)
+        if k:
+            groups.setdefault(k, []).append(c)
+    out = []
+    for rows in groups.values():
+        if len(rows) < 2:
+            continue
+        rows.sort(key=lambda x: x["caseId"])
+        ids = {r["caseId"] for r in rows}
+        # kelompok yang semua pasangannya sudah ditandai "bukan duplikat" tidak ditampilkan lagi
+        if all(ids - {r["caseId"]} <= set(r.get("notDuplicateOf") or []) for r in rows):
+            continue
+        out.append(rows)
+    out.sort(key=lambda rows: rows[0]["waktuMasuk"], reverse=True)
+    return out
+
+
+async def possible_duplicates(c):
+    k = dup_key(c)
+    if not k:
+        return []
+    w = as_utc(c["waktuMasuk"])
+    skip = set(c.get("notDuplicateOf") or [])
+    out = []
+    async for x in get_db().cases.find({"waktuMasuk": {"$gte": w - timedelta(minutes=1), "$lte": w + timedelta(minutes=1)}}):
+        if x["caseId"] != c["caseId"] and x["caseId"] not in skip and dup_key(x) == k:
+            out.append({"caseId": x["caseId"], "outletName": x.get("outletName"), "status": x.get("status"),
+                        "level": x.get("level")})
+    return out
 
 
 async def recompute_all():

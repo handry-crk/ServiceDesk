@@ -73,9 +73,27 @@ export const Empty = ({ children }) => <div className="text-center text-mute py-
 export const ErrorBox = ({ error }) => error ? <div className="bg-brick-soft text-brick rounded-xl p-3 text-sm">{error.message || String(error)}</div> : null
 
 export function StatusPill({ status }) {
-  if (status === 'On Track') return <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-[#DCEBDD] text-ok">On Track</span>
-  if (status === 'Below Target') return <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-brick-soft text-brick">Below Target</span>
+  if (status === 'On Track') return <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-[#DCEBDD] text-ok whitespace-nowrap">Sesuai target</span>
+  if (status === 'Below Target') return <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-brick-soft text-brick whitespace-nowrap">Di bawah target</span>
   return <span className="text-mute text-xs">–</span>
+}
+
+/** Input tanggal yang selalu tampil dd/mm/yyyy (format Indonesia), apa pun bahasa browser.
+ *  Nilainya tetap format bawaan (yyyy-mm-dd / yyyy-mm-ddThh:mm); klik membuka kalender bawaan. */
+export function DateInput({ type = 'date', value, className = '', ...rest }) {
+  const v = value || ''
+  const m = v.match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/)
+  const text = m ? `${m[3]}/${m[2]}/${m[1]}${m[4] ? ` ${m[4]}:${m[5]}` : ''}` : (type === 'date' ? 'hh/bb/tttt' : 'hh/bb/tttt jj:mm')
+  const auto = /w-auto/.test(className)
+  return (
+    <span className={`relative ${auto ? 'inline-block' : 'block'} focus-within:ring-2 focus-within:ring-brick/40 rounded-xl`}>
+      <span className={`${className} flex items-center justify-between gap-2 whitespace-nowrap tabnum ${m ? '' : 'text-mute'}`} aria-hidden="true">
+        {text}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-mute shrink-0"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+      </span>
+      <input type={type} value={v} {...rest} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+        onClick={(e) => { try { e.currentTarget.showPicker() } catch { /* browser lama: pakai input bawaan */ } }} />
+    </span>
+  )
 }
 
 export function PeriodPicker({ value, onChange }) {
@@ -88,9 +106,9 @@ export function PeriodPicker({ value, onChange }) {
       <Chip active={!active || custom} onClick={() => setCustom(true)}>Custom</Chip>
       {(custom || !active) && (
         <span className="flex items-center gap-1">
-          <input type="date" className={inputCls + ' !min-h-[40px] w-auto'} value={value.from} onChange={(e) => onChange({ ...value, from: e.target.value })} />
+          <DateInput type="date" className={inputCls + ' !min-h-[40px] w-auto'} value={value.from} onChange={(e) => onChange({ ...value, from: e.target.value })} />
           <span>–</span>
-          <input type="date" className={inputCls + ' !min-h-[40px] w-auto'} value={value.to} onChange={(e) => onChange({ ...value, to: e.target.value })} />
+          <DateInput type="date" className={inputCls + ' !min-h-[40px] w-auto'} value={value.to} onChange={(e) => onChange({ ...value, to: e.target.value })} />
         </span>
       )}
     </div>

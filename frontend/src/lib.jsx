@@ -179,3 +179,15 @@ export const DESK_LABEL = { Online: 'CS Online / Marketplace', Offline: 'CS Offl
 export const deskLabel = (d) => DESK_LABEL[d] || d || '–'
 
 export const OPS_ROLES = ['Ops Director', 'Ops Manager', 'Manager Area', 'Ops/QC']
+
+/** "18–24 Nov 2026" / "28 Nov – 4 Des 2026" */
+export const fmtPeriod = (a, b) => {
+  if (!a || !b) return '–'
+  const p = (s) => new Date(s + 'T00:00:00+07:00')
+  const f = (d, o) => d.toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', ...o })
+  const x = p(a), y = p(b)
+  if (a === b) return f(x, { day: 'numeric', month: 'short', year: 'numeric' })
+  if (a.slice(0, 7) === b.slice(0, 7)) return `${f(x, { day: 'numeric' })}–${f(y, { day: 'numeric', month: 'short', year: 'numeric' })}`
+  if (a.slice(0, 4) === b.slice(0, 4)) return `${f(x, { day: 'numeric', month: 'short' })} – ${f(y, { day: 'numeric', month: 'short', year: 'numeric' })}`
+  return `${f(x, { day: 'numeric', month: 'short', year: 'numeric' })} – ${f(y, { day: 'numeric', month: 'short', year: 'numeric' })}`
+}

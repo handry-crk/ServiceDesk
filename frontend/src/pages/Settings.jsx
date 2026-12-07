@@ -1,11 +1,17 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, useApp, useAsync, fmtDT, fmtD, fmtNum, download, LEAD } from '../lib.jsx'
-import { Btn, Card, Chip, ErrorBox, Field, Sheet, Skeleton, inputCls, LevelBadge } from '../ui.jsx'
+import { Btn, Card, Chip, ErrorBox, Field, Sheet, Skeleton, inputCls, LevelBadge, DateInput } from '../ui.jsx'
 import { Combo } from '../components.jsx'
 
 const TABS = [['standard', 'Standard CRM.STD.001'], ['target', 'Target & SLA'], ['outlet', 'Outlet'], ['user', 'User'], ['transaksi', 'Transaksi bulanan'], ['impor', 'Impor sheet lama'], ['sistem', 'Sistem']]
 const c = inputCls + ' !min-h-[36px] text-sm'
+// Sel teks panjang: tinggi mengikuti isi supaya tidak terpotong
+const Cell = ({ value, onChange, wide }) => {
+  const v = value || ''
+  const rows = Math.min(9, Math.max(1, Math.ceil(v.length / (wide ? 26 : 20))))
+  return <textarea className={c + ' py-1.5 leading-snug resize-none align-top'} rows={rows} value={v} title={v} onChange={onChange} />
+}
 
 function useSave() {
   const { notify, loadMasters } = useApp()
@@ -31,14 +37,14 @@ function Standard() {
       </Card>}
       <Card className="p-4 overflow-x-auto">
         <div className="flex items-center justify-between mb-2"><h3 className="font-bold">Matriks klasifikasi (4.4)</h3><Btn size="sm" onClick={() => save('subJenis', sj)}>Simpan</Btn></div>
-        <table className="w-full text-sm min-w-[900px]"><thead className="text-left text-mute"><tr><th className="p-1">Sub jenis</th><th className="p-1">Jenis</th><th className="p-1">Level</th><th className="p-1">Contoh</th><th className="p-1">Kata kunci pencarian</th><th className="p-1">Aktif</th></tr></thead>
+        <table className="w-full text-sm min-w-[1000px]"><thead className="text-left text-mute"><tr><th className="p-1 w-[20%]">Sub jenis</th><th className="p-1 w-[16%]">Jenis</th><th className="p-1 w-[130px]">Level</th><th className="p-1 w-[26%]">Contoh</th><th className="p-1">Kata kunci pencarian</th><th className="p-1">Aktif</th></tr></thead>
           <tbody>{sj.map((s, i) => (
             <tr key={i} className="border-t border-line">
-              <td className="p-1"><input className={c} value={s.name} onChange={(e) => upd(sj, setSj, i, 'name', e.target.value)} /></td>
-              <td className="p-1"><input className={c} value={s.jenis} onChange={(e) => upd(sj, setSj, i, 'jenis', e.target.value)} /></td>
+              <td className="p-1"><Cell value={s.name} onChange={(e) => upd(sj, setSj, i, 'name', e.target.value)} /></td>
+              <td className="p-1"><Cell value={s.jenis} onChange={(e) => upd(sj, setSj, i, 'jenis', e.target.value)} /></td>
               <td className="p-1"><select className={c} value={s.level} onChange={(e) => upd(sj, setSj, i, 'level', e.target.value)}>{['Minor', 'Major', 'Critical', 'Belum Diatur'].map((l) => <option key={l}>{l}</option>)}</select></td>
-              <td className="p-1"><input className={c} value={s.contoh} onChange={(e) => upd(sj, setSj, i, 'contoh', e.target.value)} /></td>
-              <td className="p-1"><input className={c} value={s.keywords} onChange={(e) => upd(sj, setSj, i, 'keywords', e.target.value)} /></td>
+              <td className="p-1"><Cell wide value={s.contoh} onChange={(e) => upd(sj, setSj, i, 'contoh', e.target.value)} /></td>
+              <td className="p-1"><Cell wide value={s.keywords} onChange={(e) => upd(sj, setSj, i, 'keywords', e.target.value)} /></td>
               <td className="p-1 text-center"><input type="checkbox" className="w-5 h-5" checked={s.active !== false} onChange={(e) => upd(sj, setSj, i, 'active', e.target.checked)} /></td>
             </tr>))}</tbody></table>
         <Btn kind="link" onClick={() => setSj([...sj, { name: '', jenis: 'Di Luar Standard', level: 'Belum Diatur', contoh: '', keywords: '', picOutlet: 'Ops / Outlet', picFrozen: 'Ops / Outlet', rootCauses: [], active: true }])}>+ Sub jenis</Btn>
@@ -49,7 +55,7 @@ function Standard() {
           <tbody>{kp.map((k, i) => (
             <tr key={k.key} className="border-t border-line">
               <td className="p-1">{k.level === 'Semua' ? 'Semua' : <LevelBadge level={k.level} />}</td>
-              <td className="p-1"><input className={c} value={k.label} onChange={(e) => upd(kp, setKp, i, 'label', e.target.value)} /></td>
+              <td className="p-1"><Cell wide value={k.label} onChange={(e) => upd(kp, setKp, i, 'label', e.target.value)} /></td>
               <td className="p-1 text-mute">{k.jenis}</td>
               <td className="p-1"><input className={c} inputMode="numeric" value={k.nilai} onChange={(e) => upd(kp, setKp, i, 'nilai', Number(e.target.value.replace(/\D/g, '') || 0))} /></td>
               <td className="p-1 text-center"><input type="checkbox" className="w-5 h-5" checked={!!k.standard} onChange={(e) => upd(kp, setKp, i, 'standard', e.target.checked)} /></td>
@@ -113,7 +119,7 @@ function Target() {
           <div className="sm:col-span-4"><Field label="Tanggal libur CS" hint="Mis. libur nasional / cuti bersama. Tidak dihitung dalam FRT, SLA, dan same-day.">
             <div className="flex flex-wrap gap-1.5 items-center">
               {(st.holidays || []).map((h) => <span key={h} className="text-xs bg-cream rounded-lg px-2 py-1">{h} <button className="text-brick ml-1" onClick={() => setSt({ ...st, holidays: st.holidays.filter((x) => x !== h) })}>×</button></span>)}
-              <input type="date" className={c + ' !w-auto !min-h-[34px] text-sm'} onChange={(e) => { const v = e.target.value; if (v && !(st.holidays || []).includes(v)) setSt({ ...st, holidays: [...(st.holidays || []), v].sort() }); e.target.value = '' }} />
+              <DateInput type="date" className={c + ' !w-auto !min-h-[34px] text-sm'} onChange={(e) => { const v = e.target.value; if (v && !(st.holidays || []).includes(v)) setSt({ ...st, holidays: [...(st.holidays || []), v].sort() }); e.target.value = '' }} />
             </div></Field></div>
           <Field label="Alert Critical setelah (menit)"><input className={c} value={st.alertCriticalAfterMin} onChange={(e) => setSt({ ...st, alertCriticalAfterMin: Number(e.target.value) || 20 })} /></Field>
           <Field label="Voucher hangus setelah (hari)"><input className={c} value={st.voucherExpiryDays} onChange={(e) => setSt({ ...st, voucherExpiryDays: Number(e.target.value) || 30 })} /></Field>

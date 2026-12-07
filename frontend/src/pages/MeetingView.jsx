@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, useApp, useAsync, fmtD, fmtPct, fmtNum, fmtRp, todayWIB, WRITERS, LEAD, MEETING_EDITORS } from '../lib.jsx'
-import { Btn, ErrorBox, Skeleton, LevelBadge, inputCls } from '../ui.jsx'
+import { Btn, ErrorBox, Skeleton, LevelBadge, inputCls, DateInput } from '../ui.jsx'
 import { Headline, MetricsTable, LevelTable, HBar, HourChart, Weekly, MemberTable, LevelBreakdown, SalesChannelTable } from './Dashboard.jsx'
 import { KompSummary, GroupTable } from './Kompensasi.jsx'
 import Compare from './Compare.jsx'
@@ -38,7 +38,7 @@ function ActionRow({ a, subJenis, masters, editable, onSaved }) {
       <td className="p-1.5"><select className={c} value={v.picDept || ''} onChange={set('picDept')}><option value="">–</option>{masters?.picDept.map((p) => <option key={p}>{p}</option>)}</select></td>
       <td className="p-1.5"><textarea rows={2} className={c + ' py-1'} value={v.action || ''} onChange={set('action')} /></td>
       <td className="p-1.5"><select className={c} value={v.status} onChange={set('status')}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></td>
-      <td className="p-1.5"><input type="date" className={c} value={v.deadline || ''} onChange={set('deadline')} />{dirty && <Btn size="sm" className="mt-1 w-full no-print" disabled={!v.action} onClick={save}>Simpan</Btn>}</td>
+      <td className="p-1.5"><DateInput type="date" className={c} value={v.deadline || ''} onChange={set('deadline')} />{dirty && <Btn size="sm" className="mt-1 w-full no-print" disabled={!v.action} onClick={save}>Simpan</Btn>}</td>
     </>
   )
 }

@@ -42,3 +42,7 @@ Login: **Admin** / PIN dari `DEFAULT_ADMIN_PIN` (wajib 6 digit angka). Selama Ad
 Diuji dengan data sheet per 11 Nov 2026 (98 case). Periode 08–31 Okt: contact 55, komplain 44, open 2, Critical 15, biaya Rp336.100, per level Minor 4 / Major 24 / Critical 15 — **sama persis** dengan tab Dashboard. FRT dan % SLA Response sedikit berbeda karena aplikasi mengikuti aturan tab Panduan: case tanpa jam masuk (mis. FRZ-10) tidak dihitung FRT-nya, dan channel CSAT Form tidak masuk % SLA Response.
 
 Temuan saat impor: FRZ-16/FRZ-20 dan FRZ-17/FRZ-21 kemungkinan duplikat; FRZ-05, FRZ-08, FRZ-10 tercatat Closed sebelum Resolved; FRZ-27 memakai sub jenis "Double Resi" yang tidak ada di standard; outlet "Online Frozen (Tiktok 1)" belum ada di Master Data.
+
+## Endpoint standar Report Direksi (report.crkgroup.app)
+
+`GET /api/public-metrics/direksi?month=YYYY-MM` dengan header `X-API-Key` = `METRICS_API_KEY` mengembalikan angka Dashboard / Meeting dalam bentuk standar semua app crkgroup.app (`metrics`, `attention`, `notes`). Semua angka dari `build_dashboard()`; tidak ada rumus baru dan tidak memuat data customer. Endpoint `/api/public-metrics/service` tetap ada.

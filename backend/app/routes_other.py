@@ -672,6 +672,73 @@ async def public_metrics(frm: str = Query(..., alias="from"), to: str = Query(..
             "topSubJenis": [{"name": r["name"], "count": r["count"]} for r in d["subJenis"][:5]]}
 
 
+@router.get("/public-metrics/direksi")
+async def public_direksi(month: str = "", to: str = "", x_api_key: str = Header(default="")):
+    """Bentuk standar semua app crkgroup.app untuk report.crkgroup.app. Tidak ada rumus baru: semua angka dari build_dashboard()
+    yang dipakai Dashboard dan Meeting. Rasio dari dashboard (pecahan 0-1) dikirim sebagai persen."""
+    import calendar
+    import hmac
+    from datetime import date
+    if not x_api_key or not hmac.compare_digest(x_api_key, Config.METRICS_API_KEY):
+        raise HTTPException(401, "API key salah.")
+    today = wib_date(now())
+    m = month or to[:7] or today.strftime("%Y-%m")
+    try:
+        first = date(int(m[:4]), int(m[5:7]), 1)
+        if len(m) != 7 or m[4] != "-" or not 2020 <= first.year <= 2100:
+            raise ValueError
+    except ValueError:
+        raise HTTPException(422, "Format bulan harus YYYY-MM.")
+    last = first.replace(day=calendar.monthrange(first.year, first.month)[1])
+    is_current = (first.year, first.month) == (today.year, today.month)
+    end = min(last, today) if is_current else last
+    plast = first - timedelta(days=1)
+    pfirst = plast.replace(day=1)
+    d = await build_dashboard(first.isoformat(), end.isoformat())
+    p = await build_dashboard(pfirst.isoformat(), plast.isoformat())
+    pct = lambda v: None if v is None else round(v * 100, 1)
+    lv = lambda dd, name: next((r["count"] for r in dd["levels"] if str(r["name"]).lower() == name), 0)
+
+    def M(key, label, unit, better, value, prev, agg="avg", partial=False, note=None):
+        return {"key": key, "label": label, "unit": unit, "agg": agg, "better": better, "value": value, "prev": prev,
+                "target": None, "partial": bool(partial and is_current), "note": note}
+
+    v, pv, mt, pm = d["volume"], p["volume"], d["metrics"], p["metrics"]
+    metrics = [
+        M("komplain", "Komplain", "case", "down", v["komplain"], pv["komplain"], "sum", True),
+        M("critical", "Komplain Critical", "case", "down", v["critical"], pv["critical"], "sum", True),
+        M("major", "Komplain Major", "case", "down", lv(d, "major"), lv(p, "major"), "sum", True),
+        M("minor", "Komplain Minor", "case", "down", lv(d, "minor"), lv(p, "minor"), "sum", True),
+        M("open", "Case belum selesai", "case", "down", v["open"] if is_current else None, None, "last"),
+        M("contact", "Total kontak masuk", "kontak", "none", v["contact"], pv["contact"], "sum", True),
+        M("per1000", "Komplain per 1.000 transaksi", "komplain", "down", v["per1000"], pv["per1000"]),
+        M("frtSlaPct", "Respon pertama dalam SLA", "%", "up", pct(mt["slaResponse"]), pct(pm["slaResponse"])),
+        M("resolutionSlaPct", "Penyelesaian dalam SLA", "%", "up", pct(mt["resolutionSla"]), pct(pm["resolutionSla"])),
+        M("csatPct", "CSAT", "%", "up", pct(mt["csat"]), pct(pm["csat"]), note=f"{mt['csatN']} jawaban"),
+        M("biaya", "Biaya kompensasi", "Rp", "down", v["biaya"], pv["biaya"], "sum", True),
+    ]
+    att = []
+    if v["critical"]:
+        att.append({"level": "bad", "title": f"{v['critical']} komplain Critical", "detail": "Lihat rincian per outlet dan sub jenis di menu Meeting."})
+    if is_current and v["open"]:
+        att.append({"level": "warn", "title": f"{v['open']} case belum selesai", "detail": "Posisi saat ini untuk case yang masuk di periode ini."})
+    for label, val, lim in (("Respon pertama dalam SLA", pct(mt["slaResponse"]), 90), ("Penyelesaian dalam SLA", pct(mt["resolutionSla"]), 90), ("CSAT", pct(mt["csat"]), 80)):
+        if val is not None and val < lim:
+            att.append({"level": "warn", "title": f"{label} {val}%", "detail": f"Di bawah {lim}%."})
+    if v["countLuarStandard"]:
+        att.append({"level": "warn", "title": f"{v['countLuarStandard']} kompensasi di luar standar", "detail": "Total nilai di luar standar tercatat di Dashboard Service Desk."})
+    top = [r["name"] for r in d["subJenis"][:3]]
+    overdue = await get_db().voc_actions.count_documents({"status": {"$in": ["Open", "On Progress"]}, "deadline": {"$lt": today.isoformat()}}) if is_current else 0
+    if overdue:
+        att.append({"level": "warn", "title": f"{overdue} action meeting lewat deadline", "detail": "Lihat daftar action di menu Meeting."})
+    return {"app": "servicedesk", "granularity": "month", "period": {"from": first.isoformat(), "to": end.isoformat(), "running": is_current},
+            "prev": {"from": pfirst.isoformat(), "to": plast.isoformat()}, "metrics": metrics, "attention": att,
+            # app ini menyimpan hasil meeting sebagai action (VoC), bukan catatan bebas; sorotan diisi sub jenis komplain terbanyak
+            "notes": {"highlights": ("Komplain terbanyak: " + ", ".join(top) + ".") if top else "", "issues": "", "decisions": "",
+                      "updatedAt": None, "updatedBy": "Ringkasan otomatis" if top else None},
+            "asOf": now().isoformat()}
+
+
 # ------------------------------------------------------------------ notifications
 
 @router.get("/notifications")

@@ -166,3 +166,32 @@ def test_admin_pin_resync_and_legacy_hash():
         u = await db.users.find_one({"name": "Admin"})
         assert verify_pin("222333", u["pinHash"])
     asyncio.run(run())
+
+
+def test_public_direksi_standar(c):
+    """Endpoint bentuk standar untuk report.crkgroup.app: angka sama dengan /public-metrics/service untuk rentang yang sama."""
+    from app.core import Config, now, wib_date
+    K = {"X-API-Key": Config.METRICS_API_KEY}
+    assert c.get("/api/public-metrics/direksi").status_code == 401
+    assert c.get("/api/public-metrics/direksi", headers={"X-API-Key": "salah"}).status_code == 401
+    assert c.get("/api/public-metrics/direksi?month=2026-13", headers=K).status_code == 422
+    r = c.get("/api/public-metrics/direksi", headers=K)
+    assert r.status_code == 200, r.text
+    j = r.json()
+    today = wib_date(now())
+    first = today.replace(day=1).isoformat()
+    assert j["app"] == "servicedesk" and j["granularity"] == "month" and j["period"] == {"from": first, "to": today.isoformat(), "running": True}
+    assert set(j) == {"app", "granularity", "period", "prev", "metrics", "attention", "notes", "asOf"}
+    assert {"key", "label", "unit", "agg", "better", "value", "prev", "target", "partial", "note"} <= set(j["metrics"][0])
+    old = c.get(f"/api/public-metrics/service?from={first}&to={today.isoformat()}", headers=K).json()
+    m = {x["key"]: x for x in j["metrics"]}
+    assert m["komplain"]["value"] == old["volume"]["komplain"] and m["critical"]["value"] == old["volume"]["critical"]
+    assert m["open"]["value"] == old["volume"]["open"] and m["contact"]["value"] == old["volume"]["contact"] and m["biaya"]["value"] == old["volume"]["biaya"]
+    for key, src in (("frtSlaPct", "slaResponse"), ("resolutionSlaPct", "resolutionSla"), ("csatPct", "csat")):
+        assert m[key]["value"] == (None if old["metrics"][src] is None else round(old["metrics"][src] * 100, 1)), key
+    assert m["major"]["value"] == next((x["count"] for x in old["levels"] if x["name"].lower() == "major"), 0)
+    assert m["komplain"]["partial"] is True and m["csatPct"]["partial"] is False
+    assert all(a["level"] in ("bad", "warn") and a["title"] and a["detail"] for a in j["attention"])
+    assert "08" not in "".join(a["detail"] for a in j["attention"])                    # tanpa nomor HP customer
+    p = c.get("/api/public-metrics/direksi?month=2025-01", headers=K).json()
+    assert p["period"] == {"from": "2025-01-01", "to": "2025-01-31", "running": False} and {x["key"]: x for x in p["metrics"]}["open"]["value"] is None

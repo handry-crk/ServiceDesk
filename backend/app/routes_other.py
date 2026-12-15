@@ -16,6 +16,7 @@ from .auth import (current_user, require, LEAD, WRITERS, ROLES, hash_pin, login,
                    ROLE_SLOTS, ROLE_LABEL, MEETING_EDITORS)
 from .core import get_db, now, clean, parse_iso, Config, wib_date, wib, WIB, mask_phone, log
 from .logic import load_ctx
+from .crk_setup import crk
 from .services import (new_id, recompute_all, audit, match_outlet, save_case, next_case_id, add_event,
                        survey_token, get_case_or_404)
 from .routes_cases import build_dashboard
@@ -31,8 +32,16 @@ class LoginIn(BaseModel):
 
 
 @router.post("/auth/login")
-async def do_login(body: LoginIn):
-    token, u = await login(body.name, body.pin)
+async def do_login(body: LoginIn, request: Request):
+    try:
+        token, u = await login(body.name, body.pin)
+    except HTTPException as e:
+        key = (body.name or "").strip()
+        who = await get_db().users.find_one({"email": key.lower()} if "@" in key else {"name": key})
+        await crk.record("gagal masuk", who, request, name=key[:80],
+                         detail="Akun terkunci" if e.status_code == 423 else ("PIN salah" if who else "Nama/email tidak dikenal"))
+        raise
+    await crk.record("masuk", u, request)
     return {"token": token, "user": public_user(u)}
 
 
@@ -42,8 +51,13 @@ async def me(u=Depends(current_user)):
 
 
 @router.post("/auth/logout")
-async def logout(authorization: str = Header(default="")):
-    await get_db().sessions.delete_one({"token": authorization.replace("Bearer ", "")})
+async def logout(request: Request, authorization: str = Header(default="")):
+    tok = authorization.replace("Bearer ", "")
+    sess = await get_db().sessions.find_one({"token": tok}) if tok else None
+    u = await get_db().users.find_one({"id": sess["userId"]}) if sess else None
+    if u:
+        await crk.record("keluar", u, request)
+    await get_db().sessions.delete_one({"token": tok})
     return {"ok": True}
 
 

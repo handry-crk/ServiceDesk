@@ -1,0 +1,26 @@
+"""Glue Service Desk → modul standar crk_activity (Yang baru + Log aktivitas, 15 Des 2026)."""
+from .auth import ROLE_LABEL, ROLES, current_user
+from .core import get_db
+from .crk_activity import CRKActivity
+
+LOG_VIEWERS = ("Admin", "CS Lead", "Ops Director", "Ops Manager")
+
+# Pembaruan fitur, terbaru di atas. Tambahkan entri setiap rilis fitur (perubahan teks kecil tidak perlu).
+UPDATES = [
+    {"id": "2026-12-15-log", "date": "2026-12-15", "title": "Yang baru & Log aktivitas",
+     "body": "Pembaruan aplikasi kini tampil saat Anda masuk, dan semua riwayatnya ada di ikon kilau di header "
+             "(lonceng tetap untuk kabar case). Admin bisa membuat pengumuman untuk peran tertentu. Admin, CRM "
+             "Supervisor, dan Operation Manager/Director bisa melihat Log aktivitas: siapa masuk, kapan, dari "
+             "perangkat apa, dan halaman yang dibuka.",
+     "link": None, "roles": None},
+]
+
+PAGES = {"/": "Dashboard", "/login": "Masuk", "/cases": "Daftar case", "/cases/:id": "Detail case", "/baru": "Case baru",
+         "/meeting": "Meeting", "/rekap": "Rekap", "/kompensasi": "Kompensasi", "/harian": "Harian",
+         "/pengaturan": "Pengaturan", "/integritas": "Integritas data", "/bulk": "Input massal"}
+
+crk = CRKActivity(
+    app_name="Service Desk", db=get_db, user_dep=current_user,
+    ident=lambda u: (u.get("id"), u.get("name"), u.get("role")),
+    is_admin=lambda u: u.get("role") == "Admin", can_view_log=lambda u: u.get("role") in LOG_VIEWERS,
+    roles={r: ROLE_LABEL.get(r, r) for r in ROLES}, updates=UPDATES, page_labels=PAGES)

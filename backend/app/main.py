@@ -55,6 +55,8 @@ app.include_router(routes_komp.router)
 app.include_router(routes_rekap.router)
 app.include_router(routes_bulk.router)
 app.include_router(routes_daily.router)
+from .crk_setup import crk  # noqa: E402
+app.include_router(crk.router)
 
 
 @app.get("/api/health")

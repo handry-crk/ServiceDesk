@@ -103,7 +103,7 @@ function Shell({ children }) {
             <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">
               <div className="flex items-center gap-2 md:hidden"><img src="/icon.svg" className="w-8 h-8 rounded-lg ring-1 ring-white/40" alt="" /><span className="font-bold">Service Desk</span></div>
               <div className="hidden md:block text-sm opacity-90">Klasifikasi & kompensasi mengikuti CRM.STD.001 Rev. 00</div>
-              <div className="flex items-center gap-1"><Bell />
+              <div className="flex items-center gap-1"><span id="crk-bell-slot" className="contents" /><Bell />
                 <button className="md:hidden text-xs px-2 py-1 rounded-lg hover:bg-white/15" onClick={async () => { await logout(); nav('/login') }}>{user?.name} · Keluar</button>
               </div>
             </div>

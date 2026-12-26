@@ -52,7 +52,7 @@ def test_validation(c):
     assert reg(c, "Bu").status_code == 400
     info = c.get("/api/public/register/info").json()
     assert info["domain"] == "citarasakuliner.com"
-    assert {r["role"]: r["slots"] for r in info["roles"]} == {"CS Lead": 1, "Marketing TL": 1, "CS Agent": 5, "Ops Manager": 2, "Ops Director": 1}
+    assert {r["role"]: r["slots"] for r in info["roles"]} == {"CS Lead": 1, "Marketing TL": 1, "CS Agent": 5, "Ops Manager": 2, "Ops Director": 1, "Manager Area": None}
     # data rahasia tidak bocor & daftar nama tidak lagi publik
     assert c.get("/api/auth/users").status_code in (404, 405) or c.get("/api/auth/users").headers["content-type"].startswith("text/html")
 
@@ -143,3 +143,28 @@ def test_email_verification_when_mail_configured(c, monkeypatch):
     code = re.search(r"<b[^>]*>(\d{6})</b>", sent[0][2]).group(1)
     assert c.post(f"/api/public/register/{r['id']}/verify", json={"code": "000000"}).status_code == 400
     assert c.post(f"/api/public/register/{r['id']}/verify", json={"code": code}).json()["status"] == "pending"
+
+
+def test_manager_area_registration(c):
+    info = c.get("/api/public/register/info").json()
+    ma = next(r for r in info["roles"] if r["role"] == "Manager Area")
+    assert ma["unlimited"] is True and ma["available"] > 0 and "Bandung" in info["areas"] and "Belum diatur" not in info["areas"]
+    base = {"name": "Manajer Bandung", "email": "ma.bandung@citarasakuliner.com", "role": "Manager Area", "pin": "582913"}
+    # tanpa area ditolak
+    assert c.post("/api/public/register", json=base).status_code == 400
+    assert c.post("/api/public/register", json={**base, "areas": ["Planet Mars"]}).status_code == 400
+    r = c.post("/api/public/register", json={**base, "areas": ["Bandung", "Cimahi", "Bandung"]})
+    assert r.status_code == 200 and r.json()["status"] == "pending"
+    H = {"Authorization": "Bearer " + c.post("/api/auth/login", json={"name": "Admin", "pin": "111111"}).json()["token"]}
+    row = next(x for x in c.get("/api/registrations", params={"status": "pending"}, headers=H).json()["rows"] if x["email"] == base["email"])
+    assert row["areas"] == ["Bandung", "Cimahi"] and row["roleLabel"]
+    u = c.post(f"/api/registrations/{row['id']}/approve", headers=H).json()
+    assert u["role"] == "Manager Area" and u["areas"] == ["Bandung", "Cimahi"]
+    tok = c.post("/api/auth/login", json={"name": base["email"], "pin": "582913"})
+    assert tok.status_code == 200
+    # peran lain tidak menyimpan area
+    r2 = c.post("/api/public/register", json={"name": "Ops Baru", "email": "ops.baru@citarasakuliner.com", "role": "Ops Manager",
+                                              "pin": "582914", "areas": ["Bandung"]})
+    assert r2.status_code == 200
+    row2 = next(x for x in c.get("/api/registrations", params={"status": "pending"}, headers=H).json()["rows"] if x["email"] == "ops.baru@citarasakuliner.com")
+    assert row2["areas"] == []

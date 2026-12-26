@@ -7,6 +7,10 @@ LOG_VIEWERS = ("Admin", "CS Lead", "Ops Director", "Ops Manager")
 
 # Pembaruan fitur, terbaru di atas. Tambahkan entri setiap rilis fitur (perubahan teks kecil tidak perlu).
 UPDATES = [
+    {"id": "2026-12-26-manager-area-daftar", "date": "2026-12-26", "title": "Manager Area bisa daftar sendiri",
+     "body": "Peran Manager Area sekarang ada di halaman daftar dan di pesan undangan WA. Saat mendaftar, Manager "
+             "Area memilih area yang dipegang; Admin memeriksa area itu sebelum menyetujui. Peran ini tanpa kuota.",
+     "link": "/pengaturan?tab=user", "roles": ["Admin", "CS Lead"]},
     {"id": "2026-12-26-undangan-wa", "date": "2026-12-26", "title": "Salin pesan WA untuk member baru",
      "body": "Di Pengaturan → User ada tombol baru untuk menyalin pesan WhatsApp ajakan registrasi. Isi nama dan "
              "peran member baru, pilih versi lengkap atau singkat, lalu salin atau buka langsung di WhatsApp.",

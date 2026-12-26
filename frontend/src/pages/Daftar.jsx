@@ -8,6 +8,7 @@ const DESC = {
   'Marketing TL': 'Melihat dashboard & case, menyusun insight dan action di meeting.',
   'CS Agent': 'Mencatat dan menangani komplain customer setiap hari.',
   'Ops Director': 'Melihat semua case, dashboard, tracker complimentary, dan integritas waktu di semua area; mengisi root cause, cost center final, dan action meeting.',
+  'Manager Area': 'Melihat case dan dashboard di area yang dipegang, mengisi root cause dan tindak lanjut outlet di areanya.',
   'Ops Manager': 'Melihat semua case & dashboard semua area, mengisi root cause, cost center final, kode produksi, dan action meeting.',
 }
 const STATUS = {
@@ -35,7 +36,7 @@ export default function Daftar() {
   const { rid } = useParams()
   const nav = useNavigate()
   const [info, setInfo] = useState(null)
-  const [f, setF] = useState({ name: '', email: '', role: '', pin: '', pin2: '', phone: '', desk: '' })
+  const [f, setF] = useState({ name: '', email: '', role: '', pin: '', pin2: '', phone: '', desk: '', areas: [] })
   const [err, setErr] = useState(null)
   const [busy, setBusy] = useState(false)
   const [st, setSt] = useState(null)
@@ -46,12 +47,12 @@ export default function Daftar() {
 
   const domain = info?.domain || 'citarasakuliner.com'
   const emailOk = f.email.trim().toLowerCase().endsWith('@' + domain)
-  const ok = f.name.trim().length >= 3 && emailOk && f.role && f.pin.length === 6 && f.pin === f.pin2 && (f.role !== 'CS Agent' || f.desk)
+  const ok = f.name.trim().length >= 3 && emailOk && f.role && f.pin.length === 6 && f.pin === f.pin2 && (f.role !== 'CS Agent' || f.desk) && (f.role !== 'Manager Area' || f.areas.length > 0)
 
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setErr(null)
     try {
-      const r = await api('/public/register', { method: 'POST', body: { name: f.name, email: f.email, role: f.role, pin: f.pin, phone: f.phone, desk: f.role === 'CS Agent' ? f.desk : null } })
+      const r = await api('/public/register', { method: 'POST', body: { name: f.name, email: f.email, role: f.role, pin: f.pin, phone: f.phone, desk: f.role === 'CS Agent' ? f.desk : null, areas: f.role === 'Manager Area' ? f.areas : [] } })
       nav('/daftar/' + r.id, { replace: true })
     } catch (x) { setErr(x) } finally { setBusy(false) }
   }
@@ -97,7 +98,7 @@ export default function Daftar() {
                 <button type="button" key={r.role} disabled={full} onClick={() => setF({ ...f, role: r.role })}
                   className={`w-full text-left rounded-xl border px-3 py-2.5 ${f.role === r.role ? 'border-brick bg-brick-soft' : 'border-line'} ${full ? 'opacity-50 cursor-not-allowed' : ''}`}>
                   <div className="flex justify-between items-center"><span className="font-semibold">{r.label}</span>
-                    <span className={`text-xs font-bold px-2 py-0.5 rounded ${full ? 'bg-[#E9E5DF] text-mute' : 'bg-[#DCEBDD] text-ok'}`}>{full ? 'Kuota penuh' : `Sisa ${r.available} dari ${r.slots}`}</span></div>
+                    <span className={`text-xs font-bold px-2 py-0.5 rounded ${full ? 'bg-[#E9E5DF] text-mute' : 'bg-[#DCEBDD] text-ok'}`}>{full ? 'Kuota penuh' : r.unlimited ? 'Tersedia' : `Sisa ${r.available} dari ${r.slots}`}</span></div>
                   <div className="text-xs text-mute mt-0.5">{DESC[r.role]}</div>
                 </button>
               )
@@ -108,6 +109,13 @@ export default function Daftar() {
           <div className="grid grid-cols-2 gap-2">{[['Online', 'CS Online / Marketplace', 'Marketplace frozen, GoFood/GrabFood/ShopeeFood'], ['Offline', 'CS Offline', 'Komplain outlet & gerobak']].map(([k, l, d]) => (
             <button type="button" key={k} onClick={() => setF({ ...f, desk: k })} className={`text-left rounded-xl border px-3 py-2.5 ${f.desk === k ? 'border-brick bg-brick-soft' : 'border-line'}`}>
               <div className="font-semibold text-sm">{l}</div><div className="text-xs text-mute">{d}</div></button>))}</div>
+        </Field>}
+        {f.role === 'Manager Area' && <Field label="Area yang dipegang" required hint="Boleh lebih dari satu. Admin memeriksa area ini saat menyetujui.">
+          <div className="flex flex-wrap gap-2">{(info?.areas || []).map((a) => {
+            const on = f.areas.includes(a)
+            return <button type="button" key={a} aria-pressed={on} onClick={() => setF({ ...f, areas: on ? f.areas.filter((x) => x !== a) : [...f.areas, a] })}
+              className={`rounded-xl border px-3 min-h-[44px] text-sm font-semibold ${on ? 'border-brick bg-brick-soft text-brick' : 'border-line'}`}>{a}</button>
+          })}</div>
         </Field>}
         <Field label="No. HP (opsional)"><input className={inputCls} inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
         <div className="grid grid-cols-2 gap-3">

@@ -204,7 +204,7 @@ function Outlets() {
 
 // Alamat resmi aplikasi: pesan undangan selalu memakai alamat ini, bukan alamat tempat halaman dibuka
 const APP_URL = 'https://servicedesk.crkgroup.app'
-const INVITE_ROLES = { 'CS Agent': 'mencatat dan menyelesaikan komplain customer', 'CS Lead': 'memantau semua komplain, menyetujui koreksi, dan menyiapkan meeting Service Excellence', 'Marketing TL': 'memantau komplain, dashboard, dan meeting Service Excellence', 'Ops Manager': 'melihat semua case dan dashboard, serta mengisi root cause dan action meeting', 'Ops Director': 'melihat semua case dan dashboard, serta mengisi root cause dan action meeting' }
+const INVITE_ROLES = { 'CS Agent': 'mencatat dan menyelesaikan komplain customer', 'CS Lead': 'memantau semua komplain, menyetujui koreksi, dan menyiapkan meeting Service Excellence', 'Marketing TL': 'memantau komplain, dashboard, dan meeting Service Excellence', 'Ops Manager': 'melihat semua case dan dashboard, serta mengisi root cause dan action meeting', 'Ops Director': 'melihat semua case dan dashboard, serta mengisi root cause dan action meeting', 'Manager Area': 'melihat case dan dashboard di area yang dipegang, serta mengisi root cause dan tindak lanjut outlet' }
 
 /** Pesan WhatsApp undangan registrasi untuk member baru: isi nama + peran, lalu salin. */
 function InviteWa({ slots }) {
@@ -214,6 +214,7 @@ function InviteWa({ slots }) {
   const [name, setName] = useState('')
   const [role, setRole] = useState('CS Agent')
   const [desk, setDesk] = useState('Online')
+  const [areas, setAreas] = useState([])
   const [short, setShort] = useState(false)
   const q = (slots || []).find((x) => x.role === role)
   const label = q?.label || role
@@ -223,14 +224,17 @@ function InviteWa({ slots }) {
   const mail = `email kantor (@${info?.domain || 'citarasakuliner.com'})`
   const deskLabel = desk === 'Online' ? 'CS Online / Marketplace' : 'CS Offline'
   const isCs = role === 'CS Agent'
+  const isMa = role === 'Manager Area'
+  const areaText = areas.length ? areas.join(', ') : '[Area]'
   const approve = user?.role === 'Admin' ? 'kabari saya supaya langsung saya setujui' : 'kabari saya, nanti Admin yang menyetujui'
   const steps = [`Buka ${url}/daftar`, 'Isi nama lengkap', `Isi ${mail}`, `Pilih peran: *${label}*`,
     ...(isCs ? [`Pilih Desk CS: *${deskLabel}*`] : []),
+    ...(isMa ? [`Pilih area yang dipegang: *${areaText}*`] : []),
     'Buat PIN 6 digit dan ketik ulang (jangan angka berurutan atau kembar, misalnya 123456 atau 111111)',
     ...(info?.emailVerification ? ['Tekan Daftar, lalu masukkan kode verifikasi 6 digit yang dikirim ke email kantor'] : ['Tekan Daftar']),
     `Setelah muncul "Menunggu persetujuan Admin", ${approve}`]
   const msg = short
-    ? `${hi}, mohon registrasi di *CRK Service Desk* ya: buka ${url}/daftar, isi nama dan ${mail}, pilih peran *${label}*${isCs ? ` dan desk *${deskLabel}*` : ''}, lalu buat PIN 6 digit${info?.emailVerification ? ' dan masukkan kode verifikasi dari email' : ''}. Setelah itu ${approve}.\n\nTerima kasih 🙏`
+    ? `${hi}, mohon registrasi di *CRK Service Desk* ya: buka ${url}/daftar, isi nama dan ${mail}, pilih peran *${label}*${isCs ? ` dan desk *${deskLabel}*` : ''}${isMa ? ` dan area *${areaText}*` : ''}, lalu buat PIN 6 digit${info?.emailVerification ? ' dan masukkan kode verifikasi dari email' : ''}. Setelah itu ${approve}.\n\nTerima kasih 🙏`
     : [`${hi}, selamat bergabung 🙏`, '',
       `Untuk pencatatan dan pemantauan komplain customer, kita pakai *CRK Service Desk*. Akun dengan peran *${label}* dipakai untuk ${INVITE_ROLES[role] || 'bekerja di Service Desk'}. Mohon registrasi dulu ya, sekitar 2 menit:`, '',
       ...steps.map((t, i) => `${i + 1}. ${t}`), '',
@@ -249,6 +253,7 @@ function InviteWa({ slots }) {
           <Field label="Nama member baru"><input className={inputCls} value={name} placeholder="mis. Rina" onChange={(e) => setName(e.target.value)} /></Field>
           <Field label="Peran"><select className={inputCls} value={role} onChange={(e) => setRole(e.target.value)}>{(slots || []).map((x) => <option key={x.role} value={x.role}>{x.label}{x.available ? '' : ' (kuota penuh)'}</option>)}</select></Field>
           {isCs && <Field label="Desk CS"><select className={inputCls} value={desk} onChange={(e) => setDesk(e.target.value)}><option value="Online">CS Online / Marketplace</option><option value="Offline">CS Offline</option></select></Field>}
+          {isMa && <Field label="Area yang dipegang"><div className="flex flex-wrap gap-2">{(info?.areas || []).map((a) => <Chip key={a} active={areas.includes(a)} onClick={() => setAreas(areas.includes(a) ? areas.filter((x) => x !== a) : [...areas, a])} className="!min-h-[34px] text-xs">{a}</Chip>)}</div></Field>}
           {q && !q.available && <p className="text-xs text-brick">Kuota {label} sudah penuh ({q.used}/{q.slots}). Nonaktifkan user lama dulu, kalau tidak pendaftarannya akan ditolak sistem.</p>}
           <div className="flex gap-2"><Chip active={!short} onClick={() => setShort(false)} className="!min-h-[34px] text-xs">Langkah lengkap</Chip><Chip active={short} onClick={() => setShort(true)} className="!min-h-[34px] text-xs">Versi singkat</Chip></div>
           <div className="flex flex-wrap gap-2">
@@ -284,7 +289,7 @@ function Registrations({ onChange }) {
       {data && <div className="grid grid-cols-3 gap-2 mb-3">{data.slots.map((q) => (
         <div key={q.role} className={`rounded-xl px-3 py-2 ${q.available ? 'bg-cream' : 'bg-brick-soft'}`}>
           <div className="text-xs text-mute">{q.label}</div>
-          <div className="font-extrabold text-lg tabnum">{q.used}/{q.slots} <span className="text-xs font-normal text-mute">{q.available ? `sisa ${q.available}` : 'penuh'}{q.pending ? ` · ${q.pending} menunggu` : ''}</span></div>
+          <div className="font-extrabold text-lg tabnum">{q.unlimited ? q.used : `${q.used}/${q.slots}`} <span className="text-xs font-normal text-mute">{q.unlimited ? 'aktif · tanpa kuota' : q.available ? `sisa ${q.available}` : 'penuh'}{q.pending ? ` · ${q.pending} menunggu` : ''}</span></div>
         </div>))}</div>}
       <InviteWa slots={data?.slots} />
       <p className="text-xs text-mute mb-3">Link pendaftaran untuk dibagikan ke tim: <b className="break-all">{APP_URL}/daftar</b>. Hanya email kantor; kuota dihitung dari user aktif.</p>
@@ -292,7 +297,7 @@ function Registrations({ onChange }) {
       <div className="space-y-2">{data?.rows.map((r) => (
         <div key={r.id} className="border border-line rounded-xl p-3 flex flex-wrap items-center gap-3">
           <div className="flex-1 min-w-[200px]">
-            <div className="font-semibold">{r.name} <span className="text-xs font-normal text-mute">· {r.roleLabel}{r.desk ? ` · ${r.desk === 'Online' ? 'CS Online / Marketplace' : 'CS Offline'}` : ''}</span></div>
+            <div className="font-semibold">{r.name} <span className="text-xs font-normal text-mute">· {r.roleLabel}{r.desk ? ` · ${r.desk === 'Online' ? 'CS Online / Marketplace' : 'CS Offline'}` : ''}{r.areas?.length ? ` · area ${r.areas.join(', ')}` : ''}</span></div>
             <div className="text-sm text-mute">{r.email}{r.phone ? ` · ${r.phone}` : ''}</div>
             <div className="text-xs text-mute">{fmtDT(r.createdAt)} · {r.emailVerified ? 'email terverifikasi' : 'email belum diverifikasi (server email belum aktif)'}{r.decidedBy ? ` · diputuskan ${r.decidedBy}` : ''}{r.reason ? ` · ${r.reason}` : ''}</div>
           </div>

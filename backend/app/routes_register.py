@@ -17,7 +17,7 @@ from . import standards as S
 
 router = APIRouter(prefix="/api")
 
-REG_ROLES = ["CS Lead", "Marketing TL", "CS Agent", "Ops Manager", "Ops Director"]  # peran yang boleh didaftarkan sendiri
+REG_ROLES = ["CS Lead", "Marketing TL", "CS Agent", "Ops Manager", "Ops Director", "Manager Area"]  # peran yang boleh didaftarkan sendiri
 CODE_TTL_MIN = 30
 RATE_LIMIT = 5  # pendaftaran per IP per jam
 
@@ -36,8 +36,9 @@ async def _slots():
     for r in REG_ROLES:
         used = await db.users.count_documents({"role": r, "active": True})
         pending = await db.registrations.count_documents({"role": r, "status": "pending"})
-        out.append({"role": r, "label": ROLE_LABEL[r], "slots": ROLE_SLOTS[r], "used": used,
-                    "available": max(0, ROLE_SLOTS[r] - used), "pending": pending})
+        cap = ROLE_SLOTS.get(r)   # None = tanpa kuota (Manager Area)
+        out.append({"role": r, "label": ROLE_LABEL.get(r, r), "slots": cap, "used": used, "unlimited": cap is None,
+                    "available": 999 if cap is None else max(0, cap - used), "pending": pending})
     return out
 
 
@@ -49,7 +50,21 @@ async def _notify_admins(text):
 
 @router.get("/public/register/info")
 async def register_info():
-    return {"domain": Config.ALLOWED_EMAIL_DOMAIN, "roles": await _slots(), "emailVerification": _mail_ready()}
+    return {"domain": Config.ALLOWED_EMAIL_DOMAIN, "roles": await _slots(), "emailVerification": _mail_ready(),
+            "areas": REG_AREAS}
+
+
+REG_AREAS = [a for a in S.AREAS if a != "Belum diatur"]
+
+
+def _areas_ok(role, areas):
+    """Manager Area wajib punya minimal satu area; peran lain tidak memakai area."""
+    if role != "Manager Area":
+        return []
+    areas = [a for a in dict.fromkeys(areas or []) if a in REG_AREAS]
+    if not areas:
+        raise HTTPException(400, "Manager Area wajib memilih minimal satu area.")
+    return areas
 
 
 class RegisterIn(BaseModel):
@@ -59,6 +74,7 @@ class RegisterIn(BaseModel):
     pin: str
     phone: Optional[str] = None
     desk: Optional[str] = None
+    areas: list[str] = []
 
 
 _bucket = {}
@@ -92,16 +108,17 @@ async def register(body: RegisterIn, request: Request):
         raise HTTPException(400, "PIN terlalu mudah ditebak. Pilih kombinasi lain.")
     if await db.users.find_one({"email": email}):
         raise HTTPException(409, "Email ini sudah terdaftar sebagai user. Silakan login.")
+    areas = _areas_ok(body.role, body.areas)
     used = await db.users.count_documents({"role": body.role, "active": True})
-    if used >= ROLE_SLOTS[body.role]:
-        raise HTTPException(409, f"Kuota {ROLE_LABEL[body.role]} sudah penuh ({used}/{ROLE_SLOTS[body.role]}). "
+    if body.role in ROLE_SLOTS and used >= ROLE_SLOTS[body.role]:
+        raise HTTPException(409, f"Kuota {ROLE_LABEL.get(body.role, body.role)} sudah penuh ({used}/{ROLE_SLOTS[body.role]}). "
                                  "Hubungi Admin.")
     # satu permintaan aktif per email: yang lama digantikan
     await db.registrations.update_many({"email": email, "status": {"$in": ["verify", "pending"]}},
                                        {"$set": {"status": "replaced", "decidedAt": now()}})
     rid = new_id()
     r = {"id": rid, "name": name, "email": email, "role": body.role, "phone": (body.phone or "").strip() or None,
-         "desk": body.desk if (body.role == "CS Agent" and body.desk in S.DESKS) else None,
+         "desk": body.desk if (body.role == "CS Agent" and body.desk in S.DESKS) else None, "areas": areas,
          "pinHash": hash_pin(body.pin), "createdAt": now(), "ip": request.client.host if request.client else None}
     if _mail_ready():
         from .jobs import send_email
@@ -119,7 +136,8 @@ async def register(body: RegisterIn, request: Request):
     else:
         r.update(status="pending", emailVerified=False)
         await db.registrations.insert_one(r)
-    await _notify_admins(f"Pendaftaran baru: {name} ({email}) sebagai {ROLE_LABEL[body.role]}. Menunggu persetujuan Admin.")
+    await _notify_admins(f"Pendaftaran baru: {name} ({email}) sebagai {ROLE_LABEL.get(body.role, body.role)}"
+                         f"{' area ' + ', '.join(areas) if areas else ''}. Menunggu persetujuan Admin.")
     return {"id": rid, "status": "pending", "email": email}
 
 
@@ -140,7 +158,7 @@ async def verify(rid: str, body: dict):
     await db.registrations.update_one({"id": rid}, {"$set": {"status": "pending", "emailVerified": True,
                                                              "verifiedAt": now()}, "$unset": {"codeHash": ""}})
     await _notify_admins(f"Pendaftaran baru (email terverifikasi): {r['name']} ({r['email']}) sebagai "
-                         f"{ROLE_LABEL[r['role']]}. Menunggu persetujuan Admin.")
+                         f"{ROLE_LABEL.get(r['role'], r['role'])}. Menunggu persetujuan Admin.")
     return {"status": "pending"}
 
 
@@ -188,7 +206,8 @@ async def approve(rid: str, body: dict | None = None, u=Depends(require("Admin")
     desk = (body or {}).get("desk") or r.get("desk")
     if desk and desk not in S.DESKS:
         raise HTTPException(400, "Desk tidak dikenal.")
-    x = {"id": new_id(), "name": name, "email": r["email"], "phone": r.get("phone"), "role": role, "areas": [],
+    areas = _areas_ok(role, (body or {}).get("areas") or r.get("areas"))
+    x = {"id": new_id(), "name": name, "email": r["email"], "phone": r.get("phone"), "role": role, "areas": areas,
          "desk": desk if role == "CS Agent" else None,
          "pinHash": r["pinHash"], "active": True, "created": now(), "registrationId": rid}
     await db.users.insert_one(x)
@@ -198,7 +217,7 @@ async def approve(rid: str, body: dict | None = None, u=Depends(require("Admin")
     if Config.RESEND_API_KEY or Config.SMTP_HOST:
         from .jobs import send_email
         send_email([r["email"]], "Akun CRK Service Desk Anda sudah aktif",
-                   f"<p>Halo {r['name']},</p><p>Pendaftaran Anda sebagai <b>{ROLE_LABEL[role]}</b> sudah disetujui. "
+                   f"<p>Halo {r['name']},</p><p>Pendaftaran Anda sebagai <b>{ROLE_LABEL.get(role, role)}</b> sudah disetujui. "
                    f"Login di {Config.PUBLIC_BASE_URL} dengan email kantor dan PIN yang Anda buat saat mendaftar.</p>")
     return public_user(x)
 

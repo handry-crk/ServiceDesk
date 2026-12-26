@@ -7,6 +7,10 @@ LOG_VIEWERS = ("Admin", "CS Lead", "Ops Director", "Ops Manager")
 
 # Pembaruan fitur, terbaru di atas. Tambahkan entri setiap rilis fitur (perubahan teks kecil tidak perlu).
 UPDATES = [
+    {"id": "2026-12-26-undangan-wa", "date": "2026-12-26", "title": "Salin pesan WA untuk member baru",
+     "body": "Di Pengaturan → User ada tombol baru untuk menyalin pesan WhatsApp ajakan registrasi. Isi nama dan "
+             "peran member baru, pilih versi lengkap atau singkat, lalu salin atau buka langsung di WhatsApp.",
+     "link": "/pengaturan?tab=user", "roles": ["Admin", "CS Lead"]},
     {"id": "2026-12-15-log", "date": "2026-12-15", "title": "Yang baru & Log aktivitas",
      "body": "Pembaruan aplikasi kini tampil saat Anda masuk, dan semua riwayatnya ada di ikon kilau di header "
              "(lonceng tetap untuk kabar case). Admin bisa membuat pengumuman untuk peran tertentu. Admin, CRM "

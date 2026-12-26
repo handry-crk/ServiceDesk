@@ -202,6 +202,52 @@ function Outlets() {
   )
 }
 
+const INVITE_ROLES = { 'CS Agent': 'mencatat dan menyelesaikan komplain customer', 'CS Lead': 'memantau semua komplain, menyetujui koreksi, dan menyiapkan meeting Service Excellence', 'Marketing TL': 'memantau komplain, dashboard, dan meeting Service Excellence', 'Ops Manager': 'melihat semua case dan dashboard, serta mengisi root cause dan action meeting', 'Ops Director': 'melihat semua case dan dashboard, serta mengisi root cause dan action meeting' }
+
+/** Pesan WhatsApp undangan registrasi untuk member baru: isi nama + peran, lalu salin. */
+function InviteWa({ slots }) {
+  const { notify } = useApp()
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState('')
+  const [role, setRole] = useState('CS Agent')
+  const [short, setShort] = useState(false)
+  const q = (slots || []).find((x) => x.role === role)
+  const label = q?.label || role
+  const url = location.origin
+  const hi = `Halo ${name.trim() || '[Nama]'}`
+  const msg = short
+    ? `${hi}, mohon registrasi di *CRK Service Desk* ya: buka ${url}/daftar, isi nama dan email kantor, pilih peran *${label}*, lalu buat PIN 6 digit. Kabari saya setelah kirim, nanti langsung saya approve.\n\nTerima kasih 🙏`
+    : [`${hi}, selamat bergabung 🙏`, '',
+      `Untuk pencatatan dan pemantauan komplain customer, kita pakai *CRK Service Desk*. Akun dengan peran *${label}* dipakai untuk ${INVITE_ROLES[role] || 'bekerja di Service Desk'}. Mohon registrasi dulu ya, sekitar 2 menit:`, '',
+      `1. Buka ${url}/daftar`, '2. Isi nama lengkap', '3. Isi email kantor', `4. Pilih peran: *${label}*`,
+      '5. Buat PIN 6 digit (jangan angka berurutan atau kembar, misalnya 123456 atau 111111)', '6. Kirim, lalu kabari saya supaya langsung saya approve', '',
+      `Setelah di-approve, login di ${url} pakai email kantor + PIN tadi. PIN jangan dibagikan ke siapa pun, karena setiap catatan tercatat atas nama masing-masing.`, '',
+      'Kalau ada kendala saat daftar, langsung kabari saya ya.', '', 'Terima kasih 🙏'].join('\n')
+  const copy = async () => { try { await navigator.clipboard.writeText(msg); notify('Pesan WA tersalin. Tempel di chat WhatsApp member baru.') } catch { notify('Gagal menyalin. Blok teksnya lalu salin manual.', 'err') } }
+  return (
+    <div className="rounded-xl border border-line p-3 mb-3">
+      <button className="w-full flex flex-wrap items-center gap-2 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <span className="font-semibold text-sm flex-1">Salin pesan WA untuk member baru</span>
+        <span className="text-xs text-mute">Pesan ajakan registrasi, siap tempel di WhatsApp</span>
+        <span className="text-brick text-sm font-semibold">{open ? 'Tutup' : 'Buka'}</span>
+      </button>
+      {open && <div className="mt-3 grid gap-3 md:grid-cols-2">
+        <div className="space-y-3">
+          <Field label="Nama member baru"><input className={inputCls} value={name} placeholder="mis. Rina" onChange={(e) => setName(e.target.value)} /></Field>
+          <Field label="Peran"><select className={inputCls} value={role} onChange={(e) => setRole(e.target.value)}>{(slots || []).map((x) => <option key={x.role} value={x.role}>{x.label}{x.available ? '' : ' (kuota penuh)'}</option>)}</select></Field>
+          {q && !q.available && <p className="text-xs text-brick">Kuota {label} sudah penuh ({q.used}/{q.slots}). Nonaktifkan user lama dulu, kalau tidak pendaftarannya akan ditolak sistem.</p>}
+          <div className="flex gap-2"><Chip active={!short} onClick={() => setShort(false)} className="!min-h-[34px] text-xs">Langkah lengkap</Chip><Chip active={short} onClick={() => setShort(true)} className="!min-h-[34px] text-xs">Versi singkat</Chip></div>
+          <div className="flex flex-wrap gap-2">
+            <Btn onClick={copy}>Salin pesan WA</Btn>
+            <a className="inline-flex items-center px-4 min-h-[44px] rounded-xl border border-line font-semibold text-sm" href={`https://wa.me/?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer">Buka di WhatsApp</a>
+          </div>
+        </div>
+        <pre className="text-sm whitespace-pre-wrap bg-cream rounded-xl p-3 font-sans max-h-[360px] overflow-auto" aria-label="Pratinjau pesan">{msg}</pre>
+      </div>}
+    </div>
+  )
+}
+
 function Registrations({ onChange }) {
   const { notify } = useApp()
   const [tab, setTab] = useState('pending')
@@ -226,6 +272,7 @@ function Registrations({ onChange }) {
           <div className="text-xs text-mute">{q.label}</div>
           <div className="font-extrabold text-lg tabnum">{q.used}/{q.slots} <span className="text-xs font-normal text-mute">{q.available ? `sisa ${q.available}` : 'penuh'}{q.pending ? ` · ${q.pending} menunggu` : ''}</span></div>
         </div>))}</div>}
+      <InviteWa slots={data?.slots} />
       <p className="text-xs text-mute mb-3">Link pendaftaran untuk dibagikan ke tim: <b className="break-all">{location.origin}/daftar</b>. Hanya email kantor; kuota dihitung dari user aktif.</p>
       {data?.rows.length === 0 && <div className="text-sm text-mute py-4 text-center">Tidak ada pendaftaran {ST[tab]?.toLowerCase()}.</div>}
       <div className="space-y-2">{data?.rows.map((r) => (

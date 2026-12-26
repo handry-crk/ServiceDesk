@@ -202,6 +202,8 @@ function Outlets() {
   )
 }
 
+// Alamat resmi aplikasi: pesan undangan selalu memakai alamat ini, bukan alamat tempat halaman dibuka
+const APP_URL = 'https://servicedesk.crkgroup.app'
 const INVITE_ROLES = { 'CS Agent': 'mencatat dan menyelesaikan komplain customer', 'CS Lead': 'memantau semua komplain, menyetujui koreksi, dan menyiapkan meeting Service Excellence', 'Marketing TL': 'memantau komplain, dashboard, dan meeting Service Excellence', 'Ops Manager': 'melihat semua case dan dashboard, serta mengisi root cause dan action meeting', 'Ops Director': 'melihat semua case dan dashboard, serta mengisi root cause dan action meeting' }
 
 /** Pesan WhatsApp undangan registrasi untuk member baru: isi nama + peran, lalu salin. */
@@ -213,7 +215,7 @@ function InviteWa({ slots }) {
   const [short, setShort] = useState(false)
   const q = (slots || []).find((x) => x.role === role)
   const label = q?.label || role
-  const url = location.origin
+  const url = APP_URL
   const hi = `Halo ${name.trim() || '[Nama]'}`
   const msg = short
     ? `${hi}, mohon registrasi di *CRK Service Desk* ya: buka ${url}/daftar, isi nama dan email kantor, pilih peran *${label}*, lalu buat PIN 6 digit. Kabari saya setelah kirim, nanti langsung saya approve.\n\nTerima kasih 🙏`
@@ -273,7 +275,7 @@ function Registrations({ onChange }) {
           <div className="font-extrabold text-lg tabnum">{q.used}/{q.slots} <span className="text-xs font-normal text-mute">{q.available ? `sisa ${q.available}` : 'penuh'}{q.pending ? ` · ${q.pending} menunggu` : ''}</span></div>
         </div>))}</div>}
       <InviteWa slots={data?.slots} />
-      <p className="text-xs text-mute mb-3">Link pendaftaran untuk dibagikan ke tim: <b className="break-all">{location.origin}/daftar</b>. Hanya email kantor; kuota dihitung dari user aktif.</p>
+      <p className="text-xs text-mute mb-3">Link pendaftaran untuk dibagikan ke tim: <b className="break-all">{APP_URL}/daftar</b>. Hanya email kantor; kuota dihitung dari user aktif.</p>
       {data?.rows.length === 0 && <div className="text-sm text-mute py-4 text-center">Tidak ada pendaftaran {ST[tab]?.toLowerCase()}.</div>}
       <div className="space-y-2">{data?.rows.map((r) => (
         <div key={r.id} className="border border-line rounded-xl p-3 flex flex-wrap items-center gap-3">

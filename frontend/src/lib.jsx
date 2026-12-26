@@ -21,6 +21,7 @@ export async function api(path, { method = 'GET', body, form, params } = {}) {
   const headers = {}
   const t = getToken()
   if (t) headers.Authorization = 'Bearer ' + t
+  headers['X-Page'] = location.pathname   // untuk "siapa yang sedang online" (hanya Admin yang melihat)
   let payload
   if (form) payload = form
   else if (body !== undefined) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body) }

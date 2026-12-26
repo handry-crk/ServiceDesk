@@ -3,7 +3,7 @@ import hmac
 import secrets
 from datetime import timedelta
 
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, Header, HTTPException, Request
 
 from .core import get_db, now, as_utc, Config
 
@@ -48,7 +48,31 @@ def verify_pin(pin: str, stored: str) -> bool:
     return hmac.compare_digest(_legacy_hash(pin, salt, Config.SECRET_KEY), stored)
 
 
-async def current_user(authorization: str = Header(default="")):
+# ------------------------------------------------------------------ siapa yang sedang online
+ONLINE_WINDOW_MIN = 3      # dianggap online bila ada aktivitas dalam 3 menit terakhir (aplikasi menyapa server tiap 1 menit)
+_SEEN_EVERY_SEC = 30       # paling sering 1 catatan per 30 detik per user
+_seen = {}
+
+
+async def touch_seen(u, request: Request | None):
+    """Catat kapan user terakhir aktif, halaman yang dibuka, dan perangkatnya."""
+    t = now()
+    page = (request.headers.get("x-page") if request else None) or None
+    last = _seen.get(u["id"])
+    if last and (t - last[0]).total_seconds() < _SEEN_EVERY_SEC and last[1] == page:
+        return
+    _seen[u["id"]] = (t, page)
+    upd = {"lastSeenAt": t, "lastSeenUa": (request.headers.get("user-agent") if request else None)}
+    if page:
+        upd["lastSeenPage"] = page[:120]
+    await get_db().users.update_one({"id": u["id"]}, {"$set": upd})
+
+
+def forget_seen(uid):
+    _seen.pop(uid, None)
+
+
+async def current_user(request: Request, authorization: str = Header(default="")):
     token = authorization.replace("Bearer ", "").strip()
     if not token:
         raise HTTPException(401, "Silakan login dulu.")
@@ -59,6 +83,7 @@ async def current_user(authorization: str = Header(default="")):
     u = await db.users.find_one({"id": s["userId"], "active": True})
     if not u:
         raise HTTPException(401, "User tidak aktif.")
+    await touch_seen(u, request)
     return u
 
 

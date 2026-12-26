@@ -1024,3 +1024,19 @@ def test_dashboard_cache_cleared_on_write(ctx):
     assert c.get("/api/dashboard", params=p, headers=H).json()["volume"]["komplain"] == 0
     mk(c, H, o, ringkasan="komplain untuk uji cache dashboard", waktuMasuk=wib_iso(2025, 8, 5, 10, 0))
     assert c.get("/api/dashboard", params=p, headers=H).json()["volume"]["komplain"] == 1
+
+
+def test_online_admin_only(ctx):
+    c, H, o = ctx
+    c.post("/api/users", json={"name": "Agen Online", "role": "CS Agent", "pin": "464646", "desk": "Online"}, headers=H)
+    A = login(c, "Agen Online", "464646")
+    assert c.get("/api/online", headers=A).status_code == 403          # bukan Admin
+    c.get("/api/inbox", headers={**A, "X-Page": "/dashboard", "User-Agent": "Mozilla/5.0 (Linux; Android 14) Chrome/120 Mobile"})
+    d = c.get("/api/online", headers=H).json()
+    me = next(r for r in d["rows"] if r["name"] == "Agen Online")
+    assert me["online"] is True and me["page"] == "/dashboard" and me["device"] == "HP · Chrome" and d["online"] >= 2
+    assert next(r for r in d["rows"] if r["isYou"])["online"] is True
+    # keluar = langsung offline
+    c.post("/api/auth/logout", headers=A)
+    d = c.get("/api/online", headers=H).json()
+    assert next(r for r in d["rows"] if r["name"] == "Agen Online")["online"] is False

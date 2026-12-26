@@ -311,6 +311,44 @@ function Registrations({ onChange }) {
   )
 }
 
+const PAGE_LABEL = [['/case/', 'Detail case'], ['/case', 'Daftar case'], ['/catat', 'Catat komplain'], ['/dashboard', 'Dashboard'], ['/meeting/', 'Presentasi meeting'], ['/meeting', 'Meeting'],
+  ['/pengaturan', 'Pengaturan'], ['/integritas', 'Integritas waktu'], ['/csat', 'CSAT outlet'], ['/review', 'Review & rating'], ['/voucher', 'Kode voucher'], ['/lainnya', 'Lainnya']]
+const pageLabel = (p) => !p ? '–' : p === '/' ? 'Inbox' : (PAGE_LABEL.find(([k]) => p.startsWith(k))?.[1] || p)
+const ago = (m) => m == null ? 'belum pernah masuk' : m < 1 ? 'baru saja' : m < 60 ? `${m} menit lalu` : m < 1440 ? `${Math.floor(m / 60)} jam lalu` : `${Math.floor(m / 1440)} hari lalu`
+
+/** Siapa yang sedang online. Hanya Admin (server juga menolak peran lain). */
+function OnlineNow() {
+  const { data, error, reload } = useAsync(() => api('/online'), [])
+  const [all, setAll] = useState(false)
+  useEffect(() => { const t = setInterval(reload, 30000); return () => clearInterval(t) }, [])
+  const on = (data?.rows || []).filter((r) => r.online)
+  const off = (data?.rows || []).filter((r) => !r.online)
+  const Row = ({ r }) => (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 border-t border-line first:border-t-0">
+      <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${r.online ? 'bg-ok' : 'bg-[#CFC8BF]'}`} aria-hidden="true" />
+      <div className="flex-1 min-w-[160px]">
+        <div className="font-semibold text-sm">{r.name}{r.isYou ? ' (Anda)' : ''} <span className="text-xs font-normal text-mute">· {r.roleLabel}{r.desk ? ` · ${r.desk === 'Online' ? 'CS Online' : 'CS Offline'}` : ''}{r.areas?.length ? ` · ${r.areas.join(', ')}` : ''}</span></div>
+        <div className="text-xs text-mute">{r.online ? `Sedang di ${pageLabel(r.page)}` : r.idleMin == null ? 'Belum tercatat aktif sejak fitur ini dipasang' : `Terakhir aktif ${ago(r.idleMin)} (${fmtDT(r.lastSeenAt)})`}{r.device ? ` · ${r.device}` : ''}</div>
+      </div>
+      <span className={`text-xs font-bold px-2 py-0.5 rounded whitespace-nowrap ${r.online ? 'bg-[#DCEBDD] text-ok' : 'bg-cream text-mute'}`}>{r.online ? 'Online' : 'Offline'}</span>
+    </div>
+  )
+  return (
+    <Card className="p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+        <h3 className="font-bold">Sedang online <span className="ml-1 px-2 py-0.5 rounded-full bg-[#DCEBDD] text-ok text-sm tabnum">{data ? on.length : '…'}</span></h3>
+        <Btn size="sm" kind="ghost" onClick={reload}>Muat ulang</Btn>
+      </div>
+      <p className="text-xs text-mute mb-2">Hanya Admin yang melihat kartu ini. Online = ada aktivitas dalam {data?.windowMin || 3} menit terakhir; diperbarui otomatis tiap 30 detik.</p>
+      <ErrorBox error={error} />
+      {data && on.length === 0 && <div className="text-sm text-mute py-3">Tidak ada yang online.</div>}
+      {on.map((r) => <Row key={r.id} r={r} />)}
+      {off.length > 0 && <button className="text-sm text-brick font-semibold mt-3" onClick={() => setAll(!all)} aria-expanded={all}>{all ? 'Sembunyikan yang offline' : `Lihat ${off.length} user offline dan kapan terakhir aktif`}</button>}
+      {all && <div className="mt-1">{off.map((r) => <Row key={r.id} r={r} />)}</div>}
+    </Card>
+  )
+}
+
 function Users() {
   const { masters, notify, user } = useApp()
   const { data, reload } = useAsync(() => api('/users'), [])
@@ -323,6 +361,7 @@ function Users() {
   const rows = (data || []).filter((u) => showOff || u.active)
   return (
     <div className="space-y-4">
+      {user.role === 'Admin' && <OnlineNow />}
       <Registrations onChange={refresh} />
       <Card className="p-4">
         <div className="flex flex-wrap justify-between gap-2 mb-3"><h3 className="font-bold">User & peran</h3>

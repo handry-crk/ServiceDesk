@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from . import standards as S
 from .auth import (current_user, require, LEAD, WRITERS, ROLES, hash_pin, login, public_user, check_slot, email_ok, OPS_ROLES,
                    ROLE_SLOTS, ROLE_LABEL, MEETING_EDITORS)
-from .core import get_db, now, clean, parse_iso, Config, wib_date, wib, WIB, mask_phone, log
+from .core import get_db, now, as_utc, clean, parse_iso, Config, wib_date, wib, WIB, mask_phone, log
 from .logic import load_ctx
 from .crk_setup import crk
 from .services import (new_id, recompute_all, audit, match_outlet, save_case, next_case_id, add_event,
@@ -57,8 +57,35 @@ async def logout(request: Request, authorization: str = Header(default="")):
     u = await get_db().users.find_one({"id": sess["userId"]}) if sess else None
     if u:
         await crk.record("keluar", u, request)
+        # keluar = langsung tidak online
+        from .auth import forget_seen
+        forget_seen(u["id"])
+        await get_db().users.update_one({"id": u["id"]}, {"$set": {"lastLogoutAt": now()}})
     await get_db().sessions.delete_one({"token": tok})
     return {"ok": True}
+
+
+@router.get("/online")
+async def who_is_online(u=Depends(require("Admin"))):
+    """Siapa yang sedang membuka aplikasi. Hanya Admin."""
+    from .auth import ONLINE_WINDOW_MIN
+    from .crk_activity import device
+    t = now()
+    rows = []
+    async for x in get_db().users.find({"active": True}):
+        seen = as_utc(x["lastSeenAt"]) if x.get("lastSeenAt") else None
+        out = as_utc(x["lastLogoutAt"]) if x.get("lastLogoutAt") else None
+        idle = (t - seen).total_seconds() / 60 if seen else None
+        online = bool(seen and idle <= ONLINE_WINDOW_MIN and not (out and out >= seen))
+        rows.append({"id": x["id"], "name": x["name"], "role": x["role"], "roleLabel": ROLE_LABEL.get(x["role"], x["role"]),
+                     "desk": x.get("desk"), "areas": x.get("areas") or [], "online": online,
+                     "lastSeenAt": clean({"v": seen})["v"] if seen else None,
+                     "idleMin": round(idle) if idle is not None else None,
+                     "page": x.get("lastSeenPage"), "device": device(x.get("lastSeenUa")) if x.get("lastSeenUa") else None,
+                     "isYou": x["id"] == u["id"]})
+    rows.sort(key=lambda r: (not r["online"], r["idleMin"] if r["idleMin"] is not None else 10 ** 9, r["name"]))
+    return {"rows": rows, "online": sum(1 for r in rows if r["online"]), "windowMin": ONLINE_WINDOW_MIN,
+            "at": clean({"v": t})["v"]}
 
 
 # ------------------------------------------------------------------ masters

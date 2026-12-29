@@ -16,7 +16,7 @@ from .auth import (current_user, require, LEAD, WRITERS, ROLES, hash_pin, login,
                    ROLE_SLOTS, ROLE_LABEL, MEETING_EDITORS)
 from .core import get_db, now, as_utc, clean, parse_iso, Config, wib_date, wib, WIB, mask_phone, log
 from .logic import load_ctx
-from .crk_setup import crk
+from .crk_setup import crk, KIND_USER
 from .services import (new_id, recompute_all, audit, match_outlet, save_case, next_case_id, add_event,
                        survey_token, get_case_or_404)
 from .routes_cases import build_dashboard
@@ -195,7 +195,7 @@ async def users(u=Depends(require(*LEAD))):
 
 
 @router.post("/users")
-async def add_user(body: UserIn, u=Depends(require(*LEAD))):
+async def add_user(body: UserIn, request: Request, u=Depends(require(*LEAD))):
     db = get_db()
     if body.role not in ROLES:
         raise HTTPException(400, "Peran tidak dikenal.")
@@ -219,11 +219,14 @@ async def add_user(body: UserIn, u=Depends(require(*LEAD))):
          "desk": body.desk or None, "pinHash": hash_pin(body.pin), "active": True, "created": now()}
     await db.users.insert_one(x)
     await audit(u, f"add user {body.name}", None, body.role)
+    await crk.record(KIND_USER, u, request, page="/pengaturan",
+                     detail=f"Menambah user {body.name} sebagai {ROLE_LABEL.get(body.role, body.role)}"
+                            f"{' area ' + ', '.join(body.areas) if body.areas else ''}")
     return public_user(x)
 
 
 @router.patch("/users/{uid}")
-async def patch_user(uid: str, body: dict, u=Depends(require(*LEAD))):
+async def patch_user(uid: str, body: dict, request: Request, u=Depends(require(*LEAD))):
     db = get_db()
     upd = {k: v for k, v in body.items() if k in ("role", "areas", "active", "name", "desk")}
     if upd.get("desk") and upd["desk"] not in S.DESKS:
@@ -258,6 +261,26 @@ async def patch_user(uid: str, body: dict, u=Depends(require(*LEAD))):
     if body.get("unlock") or body.get("pin"):
         upd.update(lockedUntil=None, failedPins=0)
     await db.users.update_one({"id": uid}, {"$set": upd})
+    what = []
+    if "role" in upd and upd["role"] != target["role"]:
+        what.append(f"peran {ROLE_LABEL.get(target['role'], target['role'])} → {ROLE_LABEL.get(upd['role'], upd['role'])}")
+    if "active" in upd and bool(upd["active"]) != bool(target.get("active", True)):
+        what.append("diaktifkan lagi" if upd["active"] else "dinonaktifkan")
+    if "areas" in upd and (upd["areas"] or []) != (target.get("areas") or []):
+        what.append("area " + (", ".join(upd["areas"]) or "dikosongkan"))
+    if "desk" in upd and upd["desk"] != target.get("desk"):
+        what.append(f"desk {upd['desk'] or 'dikosongkan'}")
+    if "name" in upd and upd["name"] != target["name"]:
+        what.append(f"nama menjadi {upd['name']}")
+    if "email" in upd and upd["email"] != target.get("email"):
+        what.append("email diubah")
+    if body.get("pin"):
+        what.append("PIN direset")
+    elif body.get("unlock"):
+        what.append("kunci login dibuka")
+    if what:
+        await crk.record(KIND_USER, u, request, page="/pengaturan",
+                         detail=f"Mengubah user {target['name']}: {'; '.join(what)}")
     if upd.get("active") is False:
         await db.sessions.delete_many({"userId": uid})
     await audit(u, f"edit user {uid}", None, {k: v for k, v in upd.items() if k != "pinHash"})

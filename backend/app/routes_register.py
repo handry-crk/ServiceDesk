@@ -10,7 +10,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
-from .auth import require, hash_pin, check_slot, email_ok, ROLE_SLOTS, ROLE_LABEL, public_user
+from .auth import require, hash_pin, check_slot, email_ok, ROLE_SLOTS, ROLE_LABEL, public_user, LEAD
 from .core import get_db, now, clean, Config, as_utc, log
 from .services import new_id, audit
 from . import standards as S
@@ -44,7 +44,7 @@ async def _slots():
 
 async def _notify_admins(text):
     from .jobs import notify
-    await notify("registration", text, None, "Service Desk — pendaftaran member baru", roles=["Admin"],
+    await notify("registration", text, None, "Service Desk — pendaftaran member baru", roles=list(LEAD),
                  link="/pengaturan?tab=user")
 
 
@@ -137,7 +137,7 @@ async def register(body: RegisterIn, request: Request):
         r.update(status="pending", emailVerified=False)
         await db.registrations.insert_one(r)
     await _notify_admins(f"Pendaftaran baru: {name} ({email}) sebagai {ROLE_LABEL.get(body.role, body.role)}"
-                         f"{' area ' + ', '.join(areas) if areas else ''}. Menunggu persetujuan Admin.")
+                         f"{' area ' + ', '.join(areas) if areas else ''}. Menunggu persetujuan Admin atau CRM Supervisor.")
     return {"id": rid, "status": "pending", "email": email}
 
 
@@ -158,7 +158,7 @@ async def verify(rid: str, body: dict):
     await db.registrations.update_one({"id": rid}, {"$set": {"status": "pending", "emailVerified": True,
                                                              "verifiedAt": now()}, "$unset": {"codeHash": ""}})
     await _notify_admins(f"Pendaftaran baru (email terverifikasi): {r['name']} ({r['email']}) sebagai "
-                         f"{ROLE_LABEL.get(r['role'], r['role'])}. Menunggu persetujuan Admin.")
+                         f"{ROLE_LABEL.get(r['role'], r['role'])}. Menunggu persetujuan Admin atau CRM Supervisor.")
     return {"status": "pending"}
 
 
@@ -185,11 +185,11 @@ def _out(r):
 async def registrations(u=Depends(require("Admin", "CS Lead")), status: Optional[str] = None):
     q = {"status": status} if status else {"status": {"$in": ["pending", "verify", "approved", "rejected"]}}
     rows = [_out(r) async for r in get_db().registrations.find(q).sort("createdAt", -1).limit(200)]
-    return {"rows": rows, "slots": await _slots(), "canApprove": u["role"] == "Admin"}
+    return {"rows": rows, "slots": await _slots(), "canApprove": u["role"] in LEAD}
 
 
 @router.post("/registrations/{rid}/approve")
-async def approve(rid: str, body: dict | None = None, u=Depends(require("Admin"))):
+async def approve(rid: str, request: Request, body: dict | None = None, u=Depends(require(*LEAD))):
     db = get_db()
     r = await db.registrations.find_one({"id": rid})
     if not r or r["status"] != "pending":
@@ -197,6 +197,8 @@ async def approve(rid: str, body: dict | None = None, u=Depends(require("Admin")
     role = (body or {}).get("role") or r["role"]
     if role not in REG_ROLES:
         raise HTTPException(400, "Peran tidak tersedia.")
+    if role == "CS Lead" and u["role"] != "Admin":
+        raise HTTPException(403, "Pendaftaran CRM Supervisor hanya bisa disetujui Admin.")
     if await db.users.find_one({"email": r["email"]}):
         raise HTTPException(409, "Email ini sudah menjadi user.")
     await check_slot(role)
@@ -214,6 +216,10 @@ async def approve(rid: str, body: dict | None = None, u=Depends(require("Admin")
     await db.registrations.update_one({"id": rid}, {"$set": {"status": "approved", "role": role, "decidedAt": now(),
                                                              "decidedBy": u["name"], "userId": x["id"]}})
     await audit(u, f"approve registration {r['email']}", None, role)
+    from .crk_setup import crk, KIND_USER
+    await crk.record(KIND_USER, u, request, page="/pengaturan",
+                     detail=f"Menyetujui pendaftaran {name} ({r['email']}) sebagai {ROLE_LABEL.get(role, role)}"
+                            f"{' area ' + ', '.join(areas) if areas else ''}")
     if Config.RESEND_API_KEY or Config.SMTP_HOST:
         from .jobs import send_email
         send_email([r["email"]], "Akun CRK Service Desk Anda sudah aktif",
@@ -223,7 +229,7 @@ async def approve(rid: str, body: dict | None = None, u=Depends(require("Admin")
 
 
 @router.post("/registrations/{rid}/reject")
-async def reject(rid: str, body: dict | None = None, u=Depends(require("Admin"))):
+async def reject(rid: str, request: Request, body: dict | None = None, u=Depends(require(*LEAD))):
     db = get_db()
     r = await db.registrations.find_one({"id": rid})
     if not r or r["status"] not in ("pending", "verify"):
@@ -232,4 +238,8 @@ async def reject(rid: str, body: dict | None = None, u=Depends(require("Admin"))
     await db.registrations.update_one({"id": rid}, {"$set": {"status": "rejected", "reason": reason,
                                                              "decidedAt": now(), "decidedBy": u["name"]}})
     await audit(u, f"reject registration {r['email']}", None, None, reason)
+    from .crk_setup import crk, KIND_USER
+    await crk.record(KIND_USER, u, request, page="/pengaturan",
+                     detail=f"Menolak pendaftaran {r['name']} ({r['email']}) sebagai {ROLE_LABEL.get(r['role'], r['role'])}"
+                            f"{': ' + reason if reason else ''}")
     return {"ok": True}

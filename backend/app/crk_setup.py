@@ -1,12 +1,23 @@
 """Glue Service Desk → modul standar crk_activity (Yang baru + Log aktivitas, 15 Des 2026)."""
 from .auth import ROLE_LABEL, ROLES, current_user
 from .core import get_db
+from . import crk_activity
 from .crk_activity import CRKActivity
+
+# Jenis aktivitas khusus Service Desk: penambahan, perubahan, dan persetujuan member. Ikut tampil di filter Log aktivitas.
+KIND_USER = "kelola user"
+if KIND_USER not in crk_activity.KINDS:
+    crk_activity.KINDS = (*crk_activity.KINDS, KIND_USER)
 
 LOG_VIEWERS = ("Admin", "CS Lead", "Ops Director", "Ops Manager")
 
 # Pembaruan fitur, terbaru di atas. Tambahkan entri setiap rilis fitur (perubahan teks kecil tidak perlu).
 UPDATES = [
+    {"id": "2026-12-29-crm-supervisor-kelola-member", "date": "2026-12-29", "title": "CRM Supervisor bisa menyetujui member baru",
+     "body": "CRM Supervisor sekarang bisa menyetujui atau menolak pendaftaran member baru, selain menambah user "
+             "langsung. Setiap penambahan, persetujuan, penolakan, perubahan peran, penonaktifan, dan reset PIN "
+             "tercatat di Log aktivitas dengan jenis \"kelola user\".",
+     "link": "/pengaturan?tab=user", "roles": ["Admin", "CS Lead"]},
     {"id": "2026-12-26-sedang-online", "date": "2026-12-26", "title": "Siapa yang sedang online",
      "body": "Di Pengaturan → User ada kartu \"Sedang online\": siapa yang sedang membuka aplikasi, di halaman mana, "
              "dari perangkat apa, dan kapan user lain terakhir aktif. Kartu ini hanya terlihat oleh Admin.",

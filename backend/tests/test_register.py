@@ -71,8 +71,26 @@ def test_approval_flow_and_login_by_email(c):
     u = c.post(f"/api/registrations/{r['id']}/approve", json={}, headers=A).json()
     assert u["role"] == "CS Lead" and u["email"] == "rina.supervisor@citarasakuliner.com"
     L = H(c, "Rina.Supervisor@citarasakuliner.com ", "482913")  # email tidak peka huruf besar/spasi
+    # CRM Supervisor juga bisa menyetujui, dan tercatat di Log aktivitas
     r2 = reg(c, "Tono Agent").json()
-    assert c.post(f"/api/registrations/{r2['id']}/approve", json={}, headers=L).status_code == 403
+    assert c.get("/api/registrations", headers=L).json()["canApprove"] is True
+    assert c.post(f"/api/registrations/{r2['id']}/approve", json={}, headers=L).status_code == 200
+    r3 = reg(c, "Budi Ditolak", email="budi.ditolak@citarasakuliner.com").json()
+    assert c.post(f"/api/registrations/{r3['id']}/reject", json={"reason": "bukan tim CS"}, headers=L).status_code == 200
+    # CRM Supervisor menambah user langsung dan mengubahnya
+    nu = c.post("/api/users", json={"name": "Sinta QC", "role": "Ops/QC", "pin": "737373"}, headers=L)
+    assert nu.status_code == 200
+    assert c.patch(f"/api/users/{nu.json()['id']}", json={"active": False}, headers=L).status_code == 200
+    assert c.post("/api/users", json={"name": "Admin Dua", "role": "Admin", "pin": "737374"}, headers=L).status_code == 403
+    log = c.get("/api/crk/activity", params={"kind": "kelola user"}, headers=A).json()
+    rows = log["rows"] if isinstance(log, dict) else log
+    det = [x["detail"] for x in rows if x["user"] == "Rina Supervisor"]
+    assert any(d.startswith("Menyetujui pendaftaran Tono Agent") for d in det), det
+    assert any(d.startswith("Menolak pendaftaran Budi Ditolak") and "bukan tim CS" in d for d in det)
+    assert any(d.startswith("Menambah user Sinta QC sebagai") for d in det)
+    assert any(d == "Mengubah user Sinta QC: dinonaktifkan" for d in det)
+    assert any(x["user"] == "Admin" and x["detail"].startswith("Menyetujui pendaftaran Rina Supervisor") for x in rows)
+    assert "kelola user" in c.get("/api/crk/config", headers=A).json()["kinds"]
     assert c.post(f"/api/registrations/{r['id']}/approve", json={}, headers=A).status_code == 400  # sudah diputuskan
 
 

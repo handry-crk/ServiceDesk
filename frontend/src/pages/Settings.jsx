@@ -226,13 +226,13 @@ function InviteWa({ slots }) {
   const isCs = role === 'CS Agent'
   const isMa = role === 'Manager Area'
   const areaText = areas.length ? areas.join(', ') : '[Area]'
-  const approve = user?.role === 'Admin' ? 'kabari saya supaya langsung saya setujui' : 'kabari saya, nanti Admin yang menyetujui'
+  const approve = LEAD.includes(user?.role) && !(role === 'CS Lead' && user?.role !== 'Admin') ? 'kabari saya supaya langsung saya setujui' : 'kabari saya, nanti Admin yang menyetujui'
   const steps = [`Buka ${url}/daftar`, 'Isi nama lengkap', `Isi ${mail}`, `Pilih peran: *${label}*`,
     ...(isCs ? [`Pilih Desk CS: *${deskLabel}*`] : []),
     ...(isMa ? [`Pilih area yang dipegang: *${areaText}*`] : []),
     'Buat PIN 6 digit dan ketik ulang (jangan angka berurutan atau kembar, misalnya 123456 atau 111111)',
     ...(info?.emailVerification ? ['Tekan Daftar, lalu masukkan kode verifikasi 6 digit yang dikirim ke email kantor'] : ['Tekan Daftar']),
-    `Setelah muncul "Menunggu persetujuan Admin", ${approve}`]
+    `Setelah muncul "Menunggu persetujuan", ${approve}`]
   const msg = short
     ? `${hi}, mohon registrasi di *CRK Service Desk* ya: buka ${url}/daftar, isi nama dan ${mail}, pilih peran *${label}*${isCs ? ` dan desk *${deskLabel}*` : ''}${isMa ? ` dan area *${areaText}*` : ''}, lalu buat PIN 6 digit${info?.emailVerification ? ' dan masukkan kode verifikasi dari email' : ''}. Setelah itu ${approve}.\n\nTerima kasih 🙏`
     : [`${hi}, selamat bergabung 🙏`, '',
@@ -268,7 +268,7 @@ function InviteWa({ slots }) {
 }
 
 function Registrations({ onChange }) {
-  const { notify } = useApp()
+  const { notify, user } = useApp()
   const [tab, setTab] = useState('pending')
   const { data, reload } = useAsync(() => api('/registrations', { params: { status: tab === 'all' ? undefined : tab } }), [tab])
   const act = async (r, kind) => {
@@ -301,11 +301,11 @@ function Registrations({ onChange }) {
             <div className="text-sm text-mute">{r.email}{r.phone ? ` · ${r.phone}` : ''}</div>
             <div className="text-xs text-mute">{fmtDT(r.createdAt)} · {r.emailVerified ? 'email terverifikasi' : 'email belum diverifikasi (server email belum aktif)'}{r.decidedBy ? ` · diputuskan ${r.decidedBy}` : ''}{r.reason ? ` · ${r.reason}` : ''}</div>
           </div>
-          {r.status === 'pending' && data.canApprove && <div className="flex gap-2">
+          {r.status === 'pending' && data.canApprove && !(r.role === 'CS Lead' && user.role !== 'Admin') && <div className="flex gap-2">
             <Btn size="sm" kind="ok" onClick={() => act(r, 'approve')}>Setujui</Btn>
             <Btn size="sm" kind="ghost" onClick={() => act(r, 'reject')}>Tolak</Btn>
           </div>}
-          {r.status === 'pending' && !data.canApprove && <span className="text-xs text-mute">Menunggu Admin</span>}
+          {r.status === 'pending' && (!data.canApprove || (r.role === 'CS Lead' && user.role !== 'Admin')) && <span className="text-xs text-mute">Menunggu Admin</span>}
         </div>))}</div>
     </Card>
   )

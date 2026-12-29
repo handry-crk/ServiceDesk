@@ -13,7 +13,7 @@ const DESC = {
 }
 const STATUS = {
   verify: ['Cek email Anda', 'Masukkan kode 6 digit yang dikirim ke email kantor.'],
-  pending: ['Menunggu persetujuan Admin', 'Pendaftaran sudah diterima. Anda bisa login setelah Admin menyetujui.'],
+  pending: ['Menunggu persetujuan', 'Pendaftaran sudah diterima. Anda bisa login setelah Admin atau CRM Supervisor menyetujui.'],
   approved: ['Akun sudah aktif', 'Silakan login dengan email kantor dan PIN yang Anda buat.'],
   rejected: ['Pendaftaran ditolak', 'Hubungi Admin atau CRM Supervisor bila ada pertanyaan.'],
   replaced: ['Pendaftaran diganti', 'Ada pendaftaran yang lebih baru dengan email yang sama.'],
@@ -85,7 +85,7 @@ export default function Daftar() {
   return (
     <Wrap>
       <form onSubmit={submit} className="bg-white rounded-3xl p-5 space-y-4">
-        <p className="text-sm text-mute">Khusus karyawan dengan email <b>@{domain}</b>. Akun aktif setelah disetujui Admin.</p>
+        <p className="text-sm text-mute">Khusus karyawan dengan email <b>@{domain}</b>. Akun aktif setelah disetujui Admin atau CRM Supervisor.</p>
         <Field label="Nama lengkap" required><input className={inputCls} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="name" /></Field>
         <Field label="Email kantor" required hint={f.email && !emailOk ? `Harus berakhiran @${domain}` : null}>
           <input className={inputCls} type="email" autoCapitalize="none" autoComplete="email" placeholder={`nama@${domain}`} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
@@ -110,7 +110,7 @@ export default function Daftar() {
             <button type="button" key={k} onClick={() => setF({ ...f, desk: k })} className={`text-left rounded-xl border px-3 py-2.5 ${f.desk === k ? 'border-brick bg-brick-soft' : 'border-line'}`}>
               <div className="font-semibold text-sm">{l}</div><div className="text-xs text-mute">{d}</div></button>))}</div>
         </Field>}
-        {f.role === 'Manager Area' && <Field label="Area yang dipegang" required hint="Boleh lebih dari satu. Admin memeriksa area ini saat menyetujui.">
+        {f.role === 'Manager Area' && <Field label="Area yang dipegang" required hint="Boleh lebih dari satu. Area ini diperiksa saat pendaftaran disetujui.">
           <div className="flex flex-wrap gap-2">{(info?.areas || []).map((a) => {
             const on = f.areas.includes(a)
             return <button type="button" key={a} aria-pressed={on} onClick={() => setF({ ...f, areas: on ? f.areas.filter((x) => x !== a) : [...f.areas, a] })}

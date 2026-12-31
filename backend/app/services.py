@@ -82,6 +82,12 @@ async def seed_if_empty():
         if not await db.sub_jenis.find_one({"name": x["name"]}):
             await db.sub_jenis.insert_one(dict(x, order=base + added))
             added += 1
+    # migrasi: sub jenis "Keras" (31 Des 2026), ditempatkan tepat setelah Overcooked
+    if not await db.sub_jenis.find_one({"name": "Keras"}):
+        k = next(dict(x) for x in S.SUB_JENIS if x["name"] == "Keras")
+        oc = await db.sub_jenis.find_one({"name": "Overcooked"})
+        k["order"] = (oc.get("order", 0) + 0.5) if oc else await db.sub_jenis.count_documents({})
+        await db.sub_jenis.insert_one(k)
     # migrasi: sub jenis "No Complaint" (kontak / review tanpa keluhan)
     if not await db.sub_jenis.find_one({"name": S.NO_COMPLAINT}):
         nc = next(dict(x) for x in S.SUB_JENIS if x["name"] == S.NO_COMPLAINT)

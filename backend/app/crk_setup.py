@@ -13,6 +13,10 @@ LOG_VIEWERS = ("Admin", "CS Lead", "Ops Director", "Ops Manager")
 
 # Pembaruan fitur, terbaru di atas. Tambahkan entri setiap rilis fitur (perubahan teks kecil tidak perlu).
 UPDATES = [
+    {"id": "2026-12-31-sub-jenis-keras", "date": "2026-12-31", "title": "Sub jenis komplain baru: Keras",
+     "body": "Di Catat Komplain ada sub jenis baru \"Keras\" (Product Quality, level Major) untuk cimol yang keras "
+             "atau alot tetapi tidak gosong dan tidak mentah. Gosong tetap masuk Overcooked, belum matang tetap Undercooked.",
+     "link": "/catat"},
     {"id": "2026-12-29-crm-supervisor-kelola-member", "date": "2026-12-29", "title": "CRM Supervisor bisa menyetujui member baru",
      "body": "CRM Supervisor sekarang bisa menyetujui atau menolak pendaftaran member baru, selain menambah user "
              "langsung. Setiap penambahan, persetujuan, penolakan, perubahan peran, penonaktifan, dan reset PIN "

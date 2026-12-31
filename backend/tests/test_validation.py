@@ -1040,3 +1040,14 @@ def test_online_admin_only(ctx):
     c.post("/api/auth/logout", headers=A)
     d = c.get("/api/online", headers=H).json()
     assert next(r for r in d["rows"] if r["name"] == "Agen Online")["online"] is False
+
+
+def test_sub_jenis_keras(ctx):
+    c, H, o = ctx
+    sj = c.get("/api/masters", headers=H).json()["subJenis"]
+    names = [x["name"] for x in sj]
+    assert names.index("Keras") == names.index("Overcooked") + 1
+    k = next(x for x in sj if x["name"] == "Keras")
+    assert k["jenis"] == "Product Quality" and k["level"] == "Major" and k["active"]
+    r = mk(c, H, o, subJenis="Keras", ringkasan="cimolnya keras banget susah dikunyah").json()
+    assert r["level"] == "Major" and r["jenis"] == "Product Quality"
